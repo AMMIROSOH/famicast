@@ -14,7 +14,7 @@ test; it is "done" only when that test passes in CI.
 | Master System / Mark III | [S1-S3](../systems/mastersystem/docs/roadmap.md) | done (public test ROMs open) |
 | Game Gear | a mode of the Master System ([S4](../systems/mastersystem/docs/roadmap.md)) | done (stereo open) |
 | Capcom Play System I | [P1-P8](../systems/cps1/docs/roadmap.md) | P1-P6 done (zips; the machine, picture and sound; `retrocast`; 210 sets; recompiled) |
-| Capcom Play System II | [P1–P6](https://github.com/Viper-Bit/retrocast/issues/67) | P1–P6 done, with SDL gameplay, 323 sets showing boot progress, and 68000 recompilation. Save states remain open. |
+| Capcom Play System II | [P1–P6](https://github.com/Viper-Bit/retrocast/issues/67) | P1–P6 done, with SDL gameplay, save states, 323 sets showing boot progress, and 68000 recompilation. |
 | Next systems | [Systems roadmap](https://github.com/Viper-Bit/retrocast/issues/76) | Neo Geo next |
 
 A new system follows the same steps: CPU templates and interpreter

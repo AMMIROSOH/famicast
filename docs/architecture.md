@@ -155,8 +155,8 @@ that are its own. The frontend does the rest.
   sure answers or none is an error, and `--system` decides. The build's
   `ROMS` list uses `cmake/detect_system.cmake`. The SDL detector recognizes
   CPS-2 ZIPs by program chip size and CRC, and the loader selects the
-  revision by its MAME set name. CPS-2 has its own opcode-image
-  recompile workflow.
+  revision by its MAME set name. The `ROMS` build generates a CPS-2 opcode
+  image and compiles the window and headless targets from it.
 - **Two systems on one CPU**: the NES and the Atari 2600 both run the
   shared 6502, the Genesis and the Master System the Z80, each with its own
   bus functions; each gets its own copy of the interpreter

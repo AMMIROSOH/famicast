@@ -10,6 +10,35 @@ static uint16_t be16(const uint8_t *p)
     return (uint16_t)(p[0] << 8 | p[1]);
 }
 
+int cps2_open_embedded(const Cps2Embedded *embedded, Cps2Rom *rom)
+{
+    const Cps2Game *game = cps2_find_game(embedded->id);
+    *rom = (Cps2Rom){0};
+    if (!game)
+        return -1;
+    rom->regions = calloc(game->count, sizeof(*rom->regions));
+    if (!rom->regions)
+        return -1;
+    rom->game = game;
+    for (size_t i = 0; i < game->count; ++i) {
+        size_t size = game->regions[i].size;
+        if (!size)
+            continue;
+        rom->regions[i] = malloc(size);
+        if (!rom->regions[i]) {
+            cps2_unload(rom);
+            return -1;
+        }
+        for (size_t offset = 0; offset < size; offset += CPS2_EMBED_CHUNK) {
+            size_t remaining = size - offset;
+            size_t chunk = remaining < CPS2_EMBED_CHUNK ? remaining : CPS2_EMBED_CHUNK;
+            memcpy(rom->regions[i] + offset, embedded->regions[i] + offset +
+                   offset / CPS2_EMBED_CHUNK, chunk);
+        }
+    }
+    return 0;
+}
+
 uint16_t cps2_opcode(const Cps2Machine *s, uint32_t address)
 {
     return s->opcodes ? s->opcodes[address / 2] : be16(s->program + address);

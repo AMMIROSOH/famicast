@@ -2,7 +2,7 @@
 # and systems/*/runtime/detect.c, here for the build's ROMS list, so the
 # build and retrocast agree (tests/test_detect.py runs both on the same
 # files). detect_system(FILE VAR) sets VAR to nes, gb, genesis, atari2600,
-# mastersystem, gamegear or cps1, or stops with a message.
+# mastersystem, gamegear, cps1 or cps2, or stops with a message.
 #   cmake -DFILE=game.bin -P cmake/detect_system.cmake   prints it
 # The CPS-1 game table (systems/cps1/runtime/games.c, or GAMES_C): each
 # game's "CRC:size" list in cps1_files_<id>, its ids in cps1_games. A game
@@ -133,10 +133,24 @@ function(detect_system file out)
     set(sms 0)
     set(gg 0)
     set(cps1 0)
+    set(cps2 0)
     cps1_table()  # read every time: a table the rule cannot read stops the build
     # CPS-1: a zip holding every file of a game in the table, by CRC and size
     if(ext STREQUAL ".zip" AND size GREATER_EQUAL 22)
         zip_entries("${file}" ${size} entries)
+        get_filename_component(set_id "${file}" NAME_WE)
+        if(set_id MATCHES "^[a-z0-9]+$")
+            file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../systems/cps2/runtime/games.c" cps2_table)
+            string(REGEX MATCH "chips_${set_id}_maincpu\\[\\] = \\{[^;]*" program "${cps2_table}")
+            string(REGEX MATCHALL "0x[0-9a-f]+, [0-9]+" chips "${program}")
+            foreach(chip IN LISTS chips)
+                string(REGEX REPLACE "0x([0-9a-f]+), ([0-9]+)" "\\1:\\2" identity "${chip}")
+                if(identity IN_LIST entries)
+                    set(cps2 100)
+                    break()
+                endif()
+            endforeach()
+        endif()
         foreach(g IN LISTS cps1_games)
             set(all 1)
             foreach(f IN LISTS cps1_files_${g})
@@ -232,10 +246,11 @@ function(detect_system file out)
     set(exts_sms ".sms")
     set(exts_gg ".gg")
     set(exts_cps1 ".zip")
+    set(exts_cps2 ".zip")
     set(best "")
     set(best_score 0)
     set(tie "")
-    foreach(id nes gb md a26 sms gg cps1)
+    foreach(id nes gb md a26 sms gg cps1 cps2)
         set(s ${${id}})
         if(s GREATER 0 AND ext IN_LIST exts_${id})
             math(EXPR s "${s} + 20")
@@ -261,6 +276,7 @@ function(detect_system file out)
     set(system_sms mastersystem)
     set(system_gg gamegear)
     set(system_cps1 cps1)
+    set(system_cps2 cps2)
     set(${out} ${system_${best}} PARENT_SCOPE)
 endfunction()
 

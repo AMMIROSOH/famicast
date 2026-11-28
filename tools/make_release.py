@@ -187,6 +187,12 @@ def main():
     atari_rom = os.path.join(work, "kit_check_atari.a26")
     tiny_atari_rom(atari_rom)
     kit_build = os.path.join(work, "kit-build")
+    cps2_image = os.path.join(work, "kit_check_cps2.op")
+    cps2_source = os.path.join(work, "kit_check_cps2.c")
+    vectors = bytes.fromhex("00fffffc00000100").ljust(256, b"\0")
+    with open(cps2_image, "wb") as f:
+        f.write(vectors + vectors + bytes.fromhex("702a60fe"))
+    run(os.path.join(stage, "cps2_recompile" + EXE), cps2_image, cps2_source)
     cmake_build(kit, kit_build, "-DROMS=" + ";".join((rom, gb_rom, md_rom, atari_rom, sms_rom, gg_rom)))
     run(os.path.join(kit_build, "kit_check_headless" + EXE), "--frames", "30")
     run(os.path.join(stage, "nes_headless" + EXE), rom, "--frames", "30")

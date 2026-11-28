@@ -54,11 +54,12 @@ jobs:
         run: |
           cmake -S . -B "$RUNNER_TEMP/cps2-build" -DFRONTEND=OFF -DSYSTEMS=cps2 -DTESTS=ON -DWERROR=ON
           cmake --build "$RUNNER_TEMP/cps2-build" --target cps2_headless cps2_recompile cps2_machine_test --parallel 2
-          "$RUNNER_TEMP/cps2-build/cps2_machine_test"
+          "$RUNNER_TEMP/cps2-build/cps2_machine_test" "$RUNNER_TEMP/cps2-test.state"
           python -c 'from pathlib import Path; import sys; code = bytes.fromhex("00fffffc00000100702a60fe"); Path(sys.argv[1]).write_bytes(code[:8].ljust(256, bytes(1)) + code[:8].ljust(256, bytes(1)) + code[8:])' "$RUNNER_TEMP/cps2.op"
           "$RUNNER_TEMP/cps2-build/cps2_recompile" "$RUNNER_TEMP/cps2.op" "$RUNNER_TEMP/cps2-native.c"
-          cmake -S . -B "$RUNNER_TEMP/cps2-build" -DCPS2_RECOMP_SOURCE="$RUNNER_TEMP/cps2-native.c"
-          cmake --build "$RUNNER_TEMP/cps2-build" --target cps2_headless --parallel 2
+          gcc -std=c11 -Wall -Wextra -Werror -DM68K_PREFIX=cps2_ -DZ80_PREFIX=cps2_ \
+            -Icore -Icore/audio -Icore/devices -Icpu/m68k -Icpu/z80 -Isystems/cps2/runtime \
+            -c "$RUNNER_TEMP/cps2-native.c" -o "$RUNNER_TEMP/cps2-native.o"
       # computed here once: Windows checkouts have CRLF line endings, so hashFiles differs there
       - id: key
         run: echo "key=test-data-${{ hashFiles('tests/fetch_test_roms.py') }}" >> "$GITHUB_OUTPUT"

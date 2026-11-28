@@ -6,17 +6,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-int cps2_sound_init(Cps2Machine *s, const Cps2Rom *rom, const Zip *archive)
+int cps2_sound_from_dsp(Cps2Machine *s, const Cps2Rom *rom, const uint16_t *dsp)
 {
     size_t program_size, sample_size;
     const uint8_t *program = cps2_region(rom, "audiocpu", &program_size);
     const uint8_t *samples = cps2_region(rom, "qsound", &sample_size);
-    uint8_t raw[0x6000];
-    const ZipEntry *entry = zip_find_crc(archive, 0xd6cf5ef5, sizeof(raw));
-    if (!program || program_size < 0x14000 || !samples || !entry || zip_read(archive, entry, raw))
+    if (!program || program_size < 0x14000 || !samples)
         return -1;
-    for (size_t i = 0; i < sizeof(s->dsp) / sizeof(s->dsp[0]); ++i)
-        s->dsp[i] = (uint16_t)(raw[i * 2] | raw[i * 2 + 1] << 8);
+    memcpy(s->dsp, dsp, sizeof(s->dsp));
     qsound_init(&s->sound, s->dsp, samples, (uint32_t)sample_size);
     s->audio_program = program;
     s->audio_size = program_size;
@@ -25,6 +22,18 @@ int cps2_sound_init(Cps2Machine *s, const Cps2Rom *rom, const Zip *archive)
     s->audio_irq_clock = 32000;
     s->sample_clock = QSOUND_CLOCKS_PER_SAMPLE * 2;
     return 0;
+}
+
+int cps2_sound_init(Cps2Machine *s, const Cps2Rom *rom, const Zip *archive)
+{
+    uint8_t raw[0x6000];
+    uint16_t dsp[4096];
+    const ZipEntry *entry = zip_find_crc(archive, 0xd6cf5ef5, sizeof(raw));
+    if (!entry || zip_read(archive, entry, raw))
+        return -1;
+    for (size_t i = 0; i < 4096; ++i)
+        dsp[i] = (uint16_t)(raw[i * 2] | raw[i * 2 + 1] << 8);
+    return cps2_sound_from_dsp(s, rom, dsp);
 }
 
 /* Each DSP sample takes 4992/15 Z80 T-states. */

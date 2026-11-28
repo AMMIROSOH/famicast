@@ -32,7 +32,7 @@ static int check_sound_bus(Cps2Machine *s)
     return ok;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     static uint8_t program[] = {
         0x00, 0xff, 0xff, 0xfc, 0x00, 0x00, 0x00, 0x08,
@@ -44,7 +44,7 @@ int main(void)
         {.tag = "maincpu", .size = sizeof(program)},
         {.tag = "gfx", .size = sizeof(graphics)}
     };
-    static const Cps2Game game = {.regions = regions, .count = 2};
+    static const Cps2Game game = {.id = "test", .regions = regions, .count = 2};
     uint8_t *bytes[] = {program, graphics};
     Cps2Rom rom = {.game = &game, .regions = bytes};
     Cps2Machine *machine = malloc(sizeof(*machine));
@@ -91,6 +91,32 @@ int main(void)
     machine->rendered = 0;
     cps2_video_render(machine, 1);
     ok = ok && machine->frame[0] == 0xff0000;
+    if (argc == 2) {
+        char error[128];
+        uint64_t cycles = machine->cpu.cycles;
+        ok = ok && !cps2_state_save(machine, &rom, argv[1]);
+        machine->cpu.cycles = 0;
+        machine->frame[0] = 0;
+        ok = ok && !cps2_state_load(machine, &rom, argv[1], error, sizeof(error)) &&
+             machine->cpu.cycles == cycles && machine->frame[0] == 0xff0000 &&
+             machine->cpu.bus == machine;
+        Cps2Game different = phoenix;
+        different.id = "other";
+        rom.game = &different;
+        ok = ok && cps2_state_load(machine, &rom, argv[1], error, sizeof(error)) &&
+             machine->cpu.cycles == cycles;
+        rom.game = &phoenix;
+        FILE *file = fopen(argv[1], "ab");
+        if (file) {
+            int write_ok = fputc(0, file) != EOF;
+            ok = fclose(file) == 0 && write_ok && ok;
+        } else {
+            ok = 0;
+        }
+        ok = ok && cps2_state_load(machine, &rom, argv[1], error, sizeof(error)) &&
+             machine->cpu.cycles == cycles;
+        remove(argv[1]);
+    }
     cps2_machine_destroy(machine);
     free(machine);
     if (!ok)

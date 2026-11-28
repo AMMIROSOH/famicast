@@ -26,7 +26,8 @@ checker with `cps2_headless ROM_FOLDER SET_ID CYCLES`.
   the Phoenix set `ssf2ud`.
 - **Window**: CPS-2 ZIPs are detected by program chip CRC and size. Keep
   the set ZIP under its MAME name so the window can distinguish revisions.
-  The window saves EEPROM beside the set. Save states remain open.
+  The window saves EEPROM beside the set. F2 and F4 save and restore one
+  slot in `SET.state`, including EEPROM, video, and sound state.
 
 ## Loading a game
 
@@ -70,6 +71,22 @@ Run the catalog sweep with `python tools/cps2_boot.py RUNNER '<ROM-FOLDER>'`.
 
 ### Recompiling and lockstep
 
+Use the standard `ROMS` build to generate window and headless targets:
+
+```powershell
+cmake -S . -B build -DROMS='<ROM-FOLDER>/ssf2.zip'
+cmake --build build --target ssf2 ssf2_headless
+build/ssf2.exe
+build/ssf2_headless.exe --frames 1600 --diff
+```
+
+CPS-2 embeds the loaded ROM regions and QSound DSP data by default.
+With `-DEMBED_ROM=OFF`, pass the named set ZIP to either executable.
+`AUTO_HINTS` uses a scripted execution trace
+to improve native coverage. Use `-DAUTO_HINTS=OFF` for a vectors-only build.
+
+For a manual trace and recompile:
+
 ```powershell
 $env:CPS2_OPCODE_IMAGE = 'build/cps2-headless/ssf2.op'
 $env:CPS2_EXECUTED_PCS = 'build/cps2-headless/ssf2.pcs'
@@ -77,16 +94,13 @@ $env:CPS2_PLAY = 'fight'
 build/cps2-headless/cps2_headless.exe '<ROM-FOLDER>' ssf2 432000000
 Remove-Item Env:CPS2_OPCODE_IMAGE,Env:CPS2_EXECUTED_PCS
 build/cps2-headless/cps2_recompile.exe build/cps2-headless/ssf2.op build/cps2-headless/ssf2.c build/cps2-headless/ssf2.pcs
-cmake -S . -B build/cps2-headless -DCPS2_RECOMP_SOURCE=build/cps2-headless/ssf2.c
-cmake --build build/cps2-headless --target cps2_headless
-build/cps2-headless/cps2_headless.exe '<ROM-FOLDER>' ssf2 432000000 --diff
 Remove-Item Env:CPS2_PLAY
 ```
 
 Keep ROM-derived images, traces, and generated code local. `--diff`
 compares the machine against an interpreter-only instance every 16
-scanlines and at scripted input boundaries. Use `-DCPS2_RECOMP_SOURCE=`
-to restore the interpreter-only build.
+scanlines and at scripted input boundaries. The generic `cps2_headless`
+target runs the interpreter.
 
 ## Docs
 

@@ -148,9 +148,15 @@ class TestDetect(unittest.TestCase):
         # Detection reads the central directory. The ROM loader checks actual bytes.
         struct.pack_into("<I", raw, central + 16, 0xaf654792)
         struct.pack_into("<I", raw, central + 24, 524288)
-        result = subprocess.run([RUNNER, self.write("cps2", "ssf2.zip", raw)],
+        path = self.write("cps2", "ssf2.zip", raw)
+        result = subprocess.run([RUNNER, path],
                                 capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, "cps2"), result.stderr)
+        if shutil.which("cmake"):
+            result = subprocess.run(
+                ["cmake", "-DFILE=" + path, "-P", os.path.join(ROOT, "cmake", "detect_system.cmake")],
+                capture_output=True, text=True)
+            self.assertEqual((result.returncode, result.stderr.strip()), (0, "cps2"))
 
     @unittest.skipUnless(shutil.which("cmake"), "no cmake")
     def test_cmake_rules_agree(self):
@@ -190,8 +196,7 @@ class TestCps1(unittest.TestCase):
             result = subprocess.run([RUNNER, CPS2_ZIP], capture_output=True, text=True)
             self.assertNotEqual(result.stdout.strip(), "cps1")
             r = self.cmake(CPS2_ZIP)
-            self.assertNotEqual(r.returncode, 0)
-            self.assertIn("not a game", r.stderr)
+            self.assertEqual((r.returncode, r.stderr.strip()), (0, "cps2"))
 
     @unittest.skipUnless(shutil.which("cmake"), "no cmake")
     def test_cps1_table_parse(self):  # a games.c the rule cannot read fails loudly

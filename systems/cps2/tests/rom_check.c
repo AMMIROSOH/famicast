@@ -16,6 +16,57 @@ extern const Cps2Recomp cps2_recomp_program;
 static Cps2Machine *reference;
 static int mismatch;
 
+static int write_embedded(const char *path, const Cps2Rom *rom, const Cps2Machine *machine)
+{
+    FILE *file = fopen(path, "wb");
+    if (!file)
+        return -1;
+    fputs("#include \"machine.h\"\n", file);
+    for (size_t r = 0; r < rom->game->count; ++r) {
+        if (!rom->game->regions[r].size)
+            continue;
+        fprintf(file, "static const uint8_t region%zu[][CPS2_EMBED_CHUNK + 1] = {\n", r);
+        for (size_t i = 0; i < rom->game->regions[r].size; i += CPS2_EMBED_CHUNK) {
+            size_t remaining = rom->game->regions[r].size - i;
+            size_t size = remaining < CPS2_EMBED_CHUNK ? remaining : CPS2_EMBED_CHUNK;
+            char row[4 * CPS2_EMBED_CHUNK];
+            for (size_t j = 0; j < size; ++j) {
+                unsigned byte = rom->regions[r][i + j];
+                row[4*j] = '\\';
+                row[4*j+1] = '0' + (byte >> 6);
+                row[4*j+2] = '0' + ((byte >> 3) & 7);
+                row[4*j+3] = '0' + (byte & 7);
+            }
+            fputc('"', file);
+            fwrite(row, 4, size, file);
+            fputs("\",\n", file);
+        }
+        fputs("};\n", file);
+    }
+    fputs("static const uint8_t *const regions[] = {\n", file);
+    for (size_t r = 0; r < rom->game->count; ++r) {
+        if (rom->game->regions[r].size)
+            fprintf(file, "(const uint8_t *)&region%zu,\n", r);
+        else
+            fputs("NULL,\n", file);
+    }
+    fputs("};\nstatic const uint16_t dsp[] = {\n", file);
+    for (size_t i = 0; i < sizeof(machine->dsp) / sizeof(machine->dsp[0]); ++i)
+        fprintf(file, "%u,%s", (unsigned)machine->dsp[i], i % 16 == 15 ? "\n" : "");
+    fprintf(file, "};\nconst Cps2Embedded cps2_embedded = {\"%s\", regions, dsp};\n", rom->game->id);
+    int failed = ferror(file);
+    return fclose(file) || failed ? -1 : 0;
+}
+
+static int open_sound(Cps2Machine *machine, const Cps2Rom *rom, const char *folder)
+{
+#ifdef CPS2_EMBEDDED
+    if (!folder)
+        return cps2_sound_from_dsp(machine, rom, cps2_embedded.dsp);
+#endif
+    return cps2_sound_open(machine, rom, folder);
+}
+
 static int write_opcodes(const Cps2Machine *machine, const char *path)
 {
     if (machine->program_size < 256)
@@ -160,7 +211,15 @@ static int check(const Cps2Game *game, const char *folder, uint64_t cycles, int 
 {
     Cps2Rom rom;
     char error[256];
-    if (cps2_open(game, folder, &rom, error, sizeof(error))) {
+    int failed;
+#ifdef CPS2_EMBEDDED
+    if (!folder) {
+        failed = cps2_open_embedded(&cps2_embedded, &rom);
+        snprintf(error, sizeof(error), "Could not load embedded CPS-2 ROM");
+    } else
+#endif
+        failed = cps2_open(game, folder, &rom, error, sizeof(error));
+    if (failed) {
         fprintf(stderr, "%s\n", error);
         return EXIT_FAILURE;
     }
@@ -177,11 +236,16 @@ static int check(const Cps2Game *game, const char *folder, uint64_t cycles, int 
         if (!machine || cps2_machine_init(machine, &rom)) {
             fputs("Could not initialize CPS-2 machine\n", stderr);
             status = EXIT_FAILURE;
-        } else if (cps2_sound_open(machine, &rom, folder)) {
+        } else if (open_sound(machine, &rom, folder)) {
             fputs("CPS-2 sound needs audiocpu, qsound, and qsound.zip (CRC d6cf5ef5)\n", stderr);
             cps2_machine_destroy(machine);
             status = EXIT_FAILURE;
         } else {
+            const char *embedded = getenv("CPS2_EMBED_OUTPUT");
+            if (embedded && write_embedded(embedded, &rom, machine)) {
+                fprintf(stderr, "Could not write embedded CPS-2 data: %s\n", embedded);
+                status = EXIT_FAILURE;
+            }
             const char *image = getenv("CPS2_OPCODE_IMAGE");
             const char *trace = getenv("CPS2_EXECUTED_PCS");
             if (trace)
@@ -204,7 +268,7 @@ static int check(const Cps2Game *game, const char *folder, uint64_t cycles, int 
             if (diff) {
                 reference = malloc(sizeof(*reference));
                 if (!reference || cps2_machine_init(reference, &rom) ||
-                    cps2_sound_open(reference, &rom, folder)) {
+                    open_sound(reference, &rom, folder)) {
                     fputs("Could not initialize lockstep interpreter\n", stderr);
                     status = EXIT_FAILURE;
                     goto machine_done;
@@ -286,8 +350,73 @@ machine_done:
     return status;
 }
 
+#ifdef CPS2_CHECK_MACHINE
+static int check_frames(int argc, char **argv, const char *zip)
+{
+    uint64_t frames = 60;
+    int diff = 0;
+    for (int i = zip ? 2 : 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--frames") && i + 1 < argc)
+            frames = strtoull(argv[++i], NULL, 10);
+#ifdef CPS2_HAS_RECOMP
+        else if (!strcmp(argv[i], "--diff"))
+            diff = 1;
+#endif
+        else {
+            fprintf(stderr, "Unknown CPS-2 option: %s\n", argv[i]);
+            return EXIT_FAILURE;
+        }
+    }
+    if (!frames || frames > UINT64_MAX / (262 * 1024))
+        return EXIT_FAILURE;
+    uint64_t cycles = frames * 262 * 1024;
+#ifdef CPS2_EMBEDDED
+    if (!zip)
+        return check(cps2_find_game(cps2_embedded.id), NULL, cycles, diff);
+#endif
+    const char *base = zip;
+    for (const char *p = zip; *p; ++p)
+        if (*p == '/' || *p == '\\')
+            base = p + 1;
+    size_t id_length = strlen(base) - 4;
+    char id[32];
+    if (!id_length || id_length >= sizeof(id))
+        return EXIT_FAILURE;
+    memcpy(id, base, id_length);
+    id[id_length] = 0;
+    const Cps2Game *game = cps2_find_game(id);
+    if (!game) {
+        fprintf(stderr, "Unknown CPS-2 MAME set: %s\n", id);
+        return EXIT_FAILURE;
+    }
+    size_t length = (size_t)(base - zip);
+    char *folder = malloc(length + 2);
+    if (!folder)
+        return EXIT_FAILURE;
+    if (length)
+        memcpy(folder, zip, length);
+    else
+        folder[length++] = '.';
+    folder[length] = 0;
+    int status = check(game, folder, cycles, diff);
+    free(folder);
+    return status;
+}
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef CPS2_CHECK_MACHINE
+    if (argc > 1) {
+        size_t length = strlen(argv[1]);
+        if (length >= 4 && !strcmp(argv[1] + length - 4, ".zip"))
+            return check_frames(argc, argv, argv[1]);
+    }
+#ifdef CPS2_EMBEDDED
+    if (argc == 1 || argv[1][0] == '-')
+        return check_frames(argc, argv, NULL);
+#endif
+#endif
     int valid = argc == 3;
     int diff = 0;
 #ifdef CPS2_CHECK_MACHINE
