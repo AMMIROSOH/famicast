@@ -4,11 +4,17 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int main(int argc, char **argv)
 {
+    const char *misses = NULL;
+    if ((argc == 5 || argc == 6) && !strcmp(argv[argc - 2], "--misses")) {
+        misses = argv[argc - 1];
+        argc -= 2;
+    }
     if (argc != 3 && argc != 4) {
-        fprintf(stderr, "Usage: %s OPCODE_IMAGE OUTPUT_C [EXECUTED_PCS]\n", argv[0]);
+        fprintf(stderr, "Usage: %s OPCODE_IMAGE OUTPUT_C [EXECUTED_PCS] [--misses FILE]\n", argv[0]);
         return 2;
     }
     size_t size;
@@ -44,6 +50,23 @@ int main(int argc, char **argv)
         for (uint32_t i = 0; i < end; i += 2)
             entries[i] |= trace[i] != 0;
         free(trace);
+    }
+    if (misses) {
+        FILE *file = fopen(misses, "r");
+        char line[64];
+        unsigned pc;
+        while (file && fgets(line, sizeof line, file))
+            if (sscanf(line, "MISS $%6x", &pc) == 1 && !(pc & 1) && pc < end)
+                entries[pc] = 1;
+        int read_error = !file || ferror(file);
+        if (file)
+            fclose(file);
+        if (read_error) {
+            fprintf(stderr, "%s: cannot read misses\n", misses);
+            free(entries);
+            free(image);
+            return 1;
+        }
     }
     M68kRecomp recomp = {
         .code = code, .end = end, .entries = entries,

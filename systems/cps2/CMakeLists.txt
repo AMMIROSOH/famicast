@@ -44,14 +44,20 @@ function(cps2_recompile name rom)
         set(trace_arg "${trace}")
     endif()
     file(GLOB archives CONFIGURE_DEPENDS "${folder}/*.zip")
-    add_custom_command(OUTPUT "${source}" ${embedded}
+    add_custom_command(OUTPUT "${image}" ${embedded} ${trace_arg}
         COMMAND ${CMAKE_COMMAND} -E env "CPS2_OPCODE_IMAGE=${image}" ${trace_env} ${embed_env}
                 --unset=CPS2_BOOT_PROBE
                 --unset=CPS2_FRAME --unset=CPS2_PCM
                 $<TARGET_FILE:cps2_headless> "${folder}" "${set_id}" "${clocks}"
-        COMMAND $<TARGET_FILE:cps2_recompile> "${image}" "${source}" ${trace_arg}
-        DEPENDS cps2_headless cps2_recompile "${path}" ${archives}
-        BYPRODUCTS "${image}" ${trace_arg}
+        DEPENDS cps2_headless "${path}" ${archives}
+        VERBATIM)
+    set(played "${CMAKE_BINARY_DIR}/${name}.misses")
+    if(NOT EXISTS "${played}")
+        file(TOUCH "${played}")
+    endif()
+    add_custom_command(OUTPUT "${source}"
+        COMMAND $<TARGET_FILE:cps2_recompile> "${image}" "${source}" ${trace_arg} --misses "${played}"
+        DEPENDS cps2_recompile "${image}" ${trace_arg} "${played}"
         VERBATIM)
     add_library(${name}_cps2_code STATIC "${source}" ${embedded})
     target_link_libraries(${name}_cps2_code PUBLIC cps2core)
@@ -64,6 +70,6 @@ function(cps2_recompile name rom)
     if(FRONTEND)
         frontend(${name} cps2)
         target_compile_definitions(${name} PRIVATE CPS2_HAS_RECOMP)
-        target_link_libraries(${name} PRIVATE ${name}_cps2_code)
+        target_link_libraries(${name} PRIVATE ${name}_cps2_code m68k_misses)
     endif()
 endfunction()
