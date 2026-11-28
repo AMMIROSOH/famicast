@@ -239,12 +239,15 @@ void cps2_machine_run(Cps2Machine *s, uint64_t until)
         M68k *cpu = &s->cpu;
         uint32_t pc = (cpu->pc - 4) & 0xffffff;
         Cps2RecompFn block = NULL;
-        if (s->executed && !(pc & 1) && pc < s->program_size &&
+        if (s->executed && !s->record_misses && !(pc & 1) && pc < s->program_size &&
             !cpu->stopped && !cpu->trace && !cpu->ipl && !cpu->ipl_seen)
             s->executed[pc] = 1;
         if (s->recomp && !CPS2_STOP(s, cpu) && !(pc & 1) && pc < s->program_size &&
-            cpu->ir == cps2_opcode(s, pc))
+            cpu->ir == cps2_opcode(s, pc)) {
             block = s->recomp->lookup(pc);
+            if (!block && s->executed && s->record_misses)
+                s->executed[pc / 2] = 1;
+        }
         uint64_t before = cpu->cycles;
         if (block) {
             run_native(cpu, block);

@@ -1,6 +1,9 @@
 /* CPS-2 adapter for the shared SDL frontend. */
 #include "machine.h"
 #include "system.h"
+#ifdef CPS2_HAS_RECOMP
+#include "m68k_misses.h"
+#endif
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -45,6 +48,16 @@ static int start_machine(void)
 
 static void close_game(void)
 {
+#ifdef CPS2_HAS_RECOMP
+    if (machine.executed) {
+        char path[1024];
+        SDL_snprintf(path, sizeof path, "%s%s.misses", SDL_GetBasePath(), APP_NAME);
+        if (m68k_misses_save(path, machine.executed, (uint32_t)(machine.program_size / 2)))
+            SDL_Log("%s: cannot write", path);
+        SDL_free(machine.executed);
+        machine.executed = NULL;
+    }
+#endif
     if (folder && *eeprom_path &&
         !SDL_SaveFile(eeprom_path, machine.eeprom.data, sizeof(machine.eeprom.data)))
         SDL_Log("%s: %s", eeprom_path, SDL_GetError());
@@ -109,6 +122,14 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info,
         close_game();
         return snprintf(error, error_size, "%s: could not initialize CPS-2. Check qsound.zip.", id), 1;
     }
+#ifdef CPS2_HAS_RECOMP
+    if (settings->record_misses) {
+        machine.executed = SDL_calloc(machine.program_size / 2, 1);
+        machine.record_misses = machine.executed != NULL;
+        if (!machine.executed)
+            SDL_Log("Could not allocate CPS-2 misses bitmap: %s", SDL_GetError());
+    }
+#endif
 
     snprintf(eeprom_path, sizeof(eeprom_path), "%s/%s.eeprom", folder, id);
     snprintf(info->state_path, sizeof(info->state_path), "%s/%s.state", folder, id);
@@ -134,11 +155,14 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info,
 
 static void reset(void)
 {
+    uint8_t *misses = machine.executed;
     uint8_t eeprom[sizeof(machine.eeprom.data)];
     memcpy(eeprom, machine.eeprom.data, sizeof(eeprom));
     cps2_machine_destroy(&machine);
     if (start_machine())
         machine.cpu.halted = 1;
+    machine.executed = misses;
+    machine.record_misses = misses != NULL;
     memcpy(machine.eeprom.data, eeprom, sizeof(eeprom));
 }
 

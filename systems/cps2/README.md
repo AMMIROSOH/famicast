@@ -82,8 +82,10 @@ build/ssf2_headless.exe --frames 1600 --diff
 
 CPS-2 embeds the loaded ROM regions and QSound DSP data by default.
 With `-DEMBED_ROM=OFF`, pass the named set ZIP to either executable.
-`AUTO_HINTS` uses a scripted execution trace
-to improve native coverage. Use `-DAUTO_HINTS=OFF` for a vectors-only build.
+`AUTO_HINTS` uses a scripted execution trace to improve native coverage.
+With `record_misses = 1` (the default), the recompiled window saves newly
+interpreted ROM addresses to `NAME.misses` beside the executable when you
+quit. The next build uses those addresses even with `-DAUTO_HINTS=OFF`.
 
 For a manual trace and recompile:
 

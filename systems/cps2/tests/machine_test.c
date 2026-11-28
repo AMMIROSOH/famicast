@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+static Cps2RecompFn no_native_block(uint32_t pc)
+{
+    (void)pc;
+    return NULL;
+}
+
 static int check_sound_bus(Cps2Machine *s)
 {
     static const uint8_t program[0x18000] = {
@@ -74,8 +80,14 @@ int main(int argc, char **argv)
     m68k_write(&machine->cpu, 0x804152, 17, 5, 3);
     m68k_write(&machine->cpu, 0x8040e0, 1, 5, 1);
     m68k_write(&machine->cpu, 0x70e000, 0xabcd, 5, 3);
+    static const Cps2Recomp recomp = {.lookup = no_native_block};
+    uint8_t misses[sizeof(program) / 2] = {0};
+    machine->recomp = &recomp;
+    machine->executed = misses;
+    machine->record_misses = 1;
     cps2_machine_run(machine, 241 * 1024);
     int ok = sound_ok && output_ok && multiplier_ok && machine->cpu.d[0] == 42 && !machine->cpu.halted &&
+             misses[4] == 1 && misses[5] == 1 &&
              machine->objects[0][0] == 0xab && machine->objects[0][1] == 0xcd &&
              machine->cpu.ipl == 6 && machine->rendered == 224;
     m68k_write(&machine->cpu, 0x804166, 0x0084, 5, 3);
@@ -99,7 +111,7 @@ int main(int argc, char **argv)
         machine->frame[0] = 0;
         ok = ok && !cps2_state_load(machine, &rom, argv[1], error, sizeof(error)) &&
              machine->cpu.cycles == cycles && machine->frame[0] == 0xff0000 &&
-             machine->cpu.bus == machine;
+             machine->cpu.bus == machine && machine->executed == misses && machine->record_misses;
         Cps2Game different = phoenix;
         different.id = "other";
         rom.game = &different;
