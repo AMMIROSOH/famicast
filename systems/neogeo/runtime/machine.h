@@ -36,14 +36,20 @@ typedef struct {
 } NeoRecomp;
 
 /* A set built into the program (EMBED_ROM): its regions as loaded, before
- * the cartridge is decrypted, in rows of NEOGEO_EMBED_CHUNK bytes and a NUL. */
+ * the cartridge is decrypted, in rows of NEOGEO_EMBED_CHUNK bytes and a NUL;
+ * and the AES's default main BIOS the same way, or NULL (no aes.zip at the
+ * build). */
 typedef struct {
     const char *id;
     const uint8_t *const *regions;
+    const uint8_t *aes_bios;
 } NeoEmbedded;
-enum { NEOGEO_EMBED_CHUNK = 1024 };
+enum { NEOGEO_EMBED_CHUNK = 1024, NEOGEO_AES_BIOS_SIZE = 0x20000 };
 extern const NeoEmbedded neogeo_embedded;
 int neogeo_open_embedded(const NeoEmbedded *embedded, RomSet *rom);
+/* load.c: the built-in set as an MVS (aes 0) or an AES; -1 when out of memory
+ * or the AES BIOS was not built in. */
+int neogeo_open_embedded_as(const NeoEmbedded *embedded, int aes, RomSet *rom);
 
 /* A square wave: its level is base flipped by each toggle, the first at start. */
 typedef struct {
