@@ -107,6 +107,10 @@ void neogeo_machine_frame(NeoMachine *machine);
 uint32_t neogeo_code_size(const NeoMachine *machine);
 /* Uses program when it was made from this set's code; 1 when it was. */
 int neogeo_machine_set_recomp(NeoMachine *machine, const NeoRecomp *program);
+/* state.c: the whole machine in a file, for this set and build; 0 on success.
+ * A failed save keeps the file that was there. */
+int neogeo_state_save(const NeoMachine *machine, const char *path);
+int neogeo_state_load(NeoMachine *machine, const char *path, char *error, size_t error_size);
 /* Moves up to max stereo frames of sound (YM2610 samples, 8 MHz / 144) to out. */
 unsigned neogeo_take_audio(NeoMachine *machine, int16_t *out, unsigned max);
 

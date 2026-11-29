@@ -74,7 +74,11 @@ default `SYSTEMS` list or the release yet.
   Neo Geo when it holds any cartridge chip of a set in the table, by CRC and size;
   `cmake/detect_system.cmake` applies the same rule to `ROMS`. All 283 game ZIPs
   in a full folder are detected, and `neogeo.zip` and `aes.zip` alone are not. The
-  backup RAM is kept in `SET.nv` beside the set. Save states come in P8.
+  backup RAM is kept in `SET.nv` beside the set.
+- **P8, save states (done)**: F2 saves the whole machine to `SET.state` beside the
+  set, and F4 loads it. A state belongs to its set and to the build that wrote it.
+  A state from another set or build, or a damaged file, is refused, and the game
+  keeps running. For `kof10th`, the fix layer it writes as it runs is kept too.
 ## Loading a set
 
 The shared loader (`core/romset.c`, also used by CPS-2) reads `SET.zip`, then
@@ -103,7 +107,9 @@ build/neogeo/neogeo_headless '<ROM-FOLDER>' mslug 1200   # 20 emulated seconds
 
 The runner prints the final 68000 PC and frame CRC. Set `NEOGEO_FRAME` to a PPM
 path for the last frame. Add `NEOGEO_EVERY=N` to also write every Nth frame as
-`PATH.NNNNN.ppm`. `NEOGEO_COIN=F` inserts a coin at frame F and presses Start one
+`PATH.NNNNN.ppm`. `NEOGEO_STATE_AT=F` saves a state at frame F and runs on. It
+then loads the state, runs the same frames again and fails unless the machine ends
+the same. `NEOGEO_COIN=F` inserts a coin at frame F and presses Start one
 second later. `NEOGEO_PCM` writes the sound as raw signed 16-bit little-endian
 stereo at 55,555.6 Hz. `NEOGEO_YMLOG` records every YM2610 port write, with the
 sample it came before, for replaying through another implementation. An optional

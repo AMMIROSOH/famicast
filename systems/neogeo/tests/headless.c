@@ -12,7 +12,8 @@
  * NEOGEO_EXECUTED=PATH a byte per address of it, set where the interpreter
  * ran. Built with generated code (neogeo_recompile() in CMakeLists.txt), it
  * runs that code; --diff also runs an interpreter-only machine beside it and
- * compares the two every 16 lines. */
+ * compares the two every frame. NEOGEO_STATE_AT=F saves a state at frame F,
+ * then loads it and runs from there again: the machine must end the same. */
 #include "machine.h"
 
 #include <stdio.h>
@@ -194,7 +195,16 @@ int main(int argc, char **argv)
         machine->ym_trace = trace_ym;
         machine->ym_trace_context = ym_log;
     }
-    for (unsigned f = 1; f <= frames && !machine->cpu.halted && !mismatch; ++f) {
+    const char *state_env = getenv("NEOGEO_STATE_AT");
+    unsigned state_at = state_env ? (unsigned)strtoul(state_env, NULL, 10) : 0, first = 1;
+    const char *state_path = "neogeo_headless.state";
+    NeoMachine *ended = NULL;
+    if (state_at && (reference || state_at >= frames)) {
+        fputs("NEOGEO_STATE_AT: a frame before the last, without --diff\n", stderr);
+        return 2;
+    }
+replay:
+    for (unsigned f = first; f <= frames && !machine->cpu.halted && !mismatch; ++f) {
         if (coin_at) {
             machine->coins = (uint8_t)(f >= coin_at && f < coin_at + 6 ? 0x1e : 0x1f);
             machine->system = (uint8_t)(f >= coin_at + 60 && f < coin_at + 66 ? 0x0e : 0x0f);
@@ -211,6 +221,40 @@ int main(int argc, char **argv)
             snprintf(name, sizeof name, "%s.%05u.ppm", path, f);
             write_ppm(name, machine->frame);
         }
+        if (f == state_at && !ended && neogeo_state_save(machine, state_path)) {
+            perror(state_path);
+            return 1;
+        }
+    }
+    /* NEOGEO_STATE_AT=F: the state saved at frame F, loaded and run to the end again, must
+     * end in the same machine */
+    if (state_at && !ended) {
+        char error[128];
+        if (!(ended = malloc(sizeof(*ended))))
+            return 1;
+        machine->ym_trace = NULL;
+        *ended = *machine;
+        if (pcm && fclose(pcm)) {  /* the sound and frames are the first run's */
+            perror(pcm_path);
+            return 1;
+        }
+        pcm = NULL;
+        interval = 0;
+        if (neogeo_state_load(machine, state_path, error, sizeof error)) {
+            fprintf(stderr, "%s\n", error);
+            return 1;
+        }
+        first = state_at + 1;
+        goto replay;
+    }
+    if (ended) {
+        machine->native_clocks = ended->native_clocks = 0;
+        int same = !memcmp(machine, ended, sizeof(*ended));
+        printf("state at frame %u: %s\n", state_at, same ? "replayed to the same machine" : "MISMATCH");
+        remove(state_path);
+        if (!same)
+            return 1;
+        free(ended);
     }
     printf("%s: %u frames, pc %06x, frame %08x%s\n", game->id, machine->frames,
            (unsigned)(machine->cpu.pc - 4) & 0xffffff,

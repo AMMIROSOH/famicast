@@ -41,8 +41,9 @@ static void vector(uint8_t *bios, unsigned number, uint32_t address)
     put(bios, number * 4, words, 2);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    const char *state = argc > 1 ? argv[1] : "neogeo_machine_test.state";
     static uint8_t bios[0x20000], fix[0x20000], zoom[0x20000];
     vector(bios, 0, 0x10f300);
     vector(bios, 1, 0xc00100);
@@ -93,6 +94,37 @@ int main(void)
         printf("FAIL fix row 3 %06x, expected the backdrop\n", (unsigned)machine->frame[NEOGEO_WIDTH * 8]);
         ++failures;
     }
+    /* a state saved, the machine run on, the state loaded and run on again: the same machine */
+    static NeoMachine later;
+    char error[128];
+    int saved = !neogeo_state_save(machine, state);
+    for (int i = 0; i < 10; ++i)
+        neogeo_machine_frame(machine);
+    later = *machine;
+    if (!saved || neogeo_state_load(machine, state, error, sizeof error)) {
+        printf("FAIL state save or load\n");
+        ++failures;
+    } else {
+        for (int i = 0; i < 10; ++i)
+            neogeo_machine_frame(machine);
+        if (memcmp(machine, &later, sizeof later)) {
+            printf("FAIL state: the machine ran on differently after loading\n");
+            ++failures;
+        }
+    }
+    FILE *file = fopen(state, "r+b");  /* one byte of the machine changed: refused, nothing loaded */
+    if (file && !fseek(file, 4096, SEEK_SET)) {
+        int byte = fgetc(file);
+        fseek(file, 4096, SEEK_SET);
+        fputc(byte ^ 1, file);
+    }
+    if (file)
+        fclose(file);
+    if (!file || !neogeo_state_load(machine, state, error, sizeof error) || memcmp(machine, &later, sizeof later)) {
+        printf("FAIL state: a damaged state loaded\n");
+        ++failures;
+    }
+    remove(state);
     if (!failures)
         puts("neogeo machine: all checks passed");
     free(machine);
