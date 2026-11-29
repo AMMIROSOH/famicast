@@ -31,7 +31,8 @@ class TestCps2RomAudit(unittest.TestCase):
     def test_merged_archive_and_missing_chip(self):
         chip = b"synthetic"
         key = len(chip), f"{zlib.crc32(chip):08x}"
-        games = {"clone": {"parent": "parent", "chips": {("key", "clone.key", key)}}}
+        games = {"clone": {"parent": "parent", "chips": {("key", "clone.key", key)},
+                           "bios_chips": {}, "bios_default": 0}}
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             with zipfile.ZipFile(folder / "parent.zip", "w") as archive:

@@ -11,7 +11,7 @@
 #include <string.h>
 
 static Cps2Machine machine;
-static Cps2Rom rom;
+static RomSet rom;
 static char *folder;
 static char eeprom_path[1024];
 static int rotation, players, six_buttons;
@@ -62,7 +62,7 @@ static void close_game(void)
         !SDL_SaveFile(eeprom_path, machine.eeprom.data, sizeof(machine.eeprom.data)))
         SDL_Log("%s: %s", eeprom_path, SDL_GetError());
     cps2_machine_destroy(&machine);
-    cps2_unload(&rom);
+    rom_unload(&rom);
     free(folder);
     folder = NULL;
     eeprom_path[0] = 0;
@@ -93,7 +93,7 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info,
         return snprintf(error, error_size, "Expected a named CPS-2 MAME set ZIP"), 1;
     memcpy(id, base, length - 4);
     id[length - 4] = 0;
-    const Cps2Game *game = cps2_find_game(id);
+    const RomGame *game = cps2_find_game(id);
     if (!game)
         return snprintf(error, error_size, "Unknown CPS-2 MAME set: %s", id), 1;
 

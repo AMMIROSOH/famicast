@@ -10,14 +10,14 @@ static int score(const uint8_t *data, size_t size)
         return 0;
     int found = 0;
     for (size_t g = 0; g < cps2_game_count && !found; ++g) {
-        const Cps2Game *game = &cps2_games[g];
+        const RomGame *game = &cps2_games[g];
         for (size_t r = 0; r < game->count && !found; ++r) {
-            const Cps2Region *region = &game->regions[r];
+            const RomRegion *region = &game->regions[r];
             if (strcmp(region->tag, "maincpu"))
                 continue;
             for (size_t i = 0; i < region->count && !found; ++i) {
-                const Cps2Load *chip = &region->loads[i];
-                found = chip->wiring < CPS2_FILL &&
+                const RomLoad *chip = &region->loads[i];
+                found = chip->wiring < ROM_FILL &&
                         zip_find_crc(&archive, chip->crc, chip->chip_size) != NULL;
             }
         }

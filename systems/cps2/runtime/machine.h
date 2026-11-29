@@ -20,7 +20,7 @@ typedef struct {
 
 enum { CPS2_EMBED_CHUNK = 1024 };
 extern const Cps2Embedded cps2_embedded;
-int cps2_open_embedded(const Cps2Embedded *embedded, Cps2Rom *rom);
+int cps2_open_embedded(const Cps2Embedded *embedded, RomSet *rom);
 
 typedef struct {
     M68k cpu;
@@ -56,20 +56,20 @@ typedef struct {
 } Cps2Machine;
 
 /* The ROM must outlive the machine. */
-int cps2_machine_init(Cps2Machine *machine, const Cps2Rom *rom);
+int cps2_machine_init(Cps2Machine *machine, const RomSet *rom);
 void cps2_machine_destroy(Cps2Machine *machine);
-int cps2_state_save(const Cps2Machine *machine, const Cps2Rom *rom, const char *path);
-int cps2_state_load(Cps2Machine *machine, const Cps2Rom *rom, const char *path,
+int cps2_state_save(const Cps2Machine *machine, const RomSet *rom, const char *path);
+int cps2_state_load(Cps2Machine *machine, const RomSet *rom, const char *path,
                     char *error, size_t error_size);
 void cps2_machine_run(Cps2Machine *machine, uint64_t until);
 int cps2_machine_set_recomp(Cps2Machine *machine, const Cps2Recomp *program);
 uint16_t cps2_opcode(const Cps2Machine *machine, uint32_t address);
-int cps2_sound_init(Cps2Machine *machine, const Cps2Rom *rom, const Zip *archive);
-int cps2_sound_from_dsp(Cps2Machine *machine, const Cps2Rom *rom, const uint16_t *dsp);
-int cps2_sound_open(Cps2Machine *machine, const Cps2Rom *rom, const char *folder);
+int cps2_sound_init(Cps2Machine *machine, const RomSet *rom, const Zip *archive);
+int cps2_sound_from_dsp(Cps2Machine *machine, const RomSet *rom, const uint16_t *dsp);
+int cps2_sound_open(Cps2Machine *machine, const RomSet *rom, const char *folder);
 void cps2_sound_run(Cps2Machine *machine);
 void cps2_sound_control(Cps2Machine *machine, uint8_t value);
-int cps2_video_init(Cps2Machine *machine, const Cps2Rom *rom);
+int cps2_video_init(Cps2Machine *machine, const RomSet *rom);
 void cps2_palette_upload(Cps2Machine *machine);
 void cps2_video_render(Cps2Machine *machine, unsigned end);
 

@@ -14,7 +14,7 @@ typedef struct {
     uint32_t size, crc;
 } StateHeader;
 
-static StateHeader header(const Cps2Rom *rom)
+static StateHeader header(const RomSet *rom)
 {
     StateHeader h = {.size = sizeof(Cps2Machine)};
     memcpy(h.magic, "CPS2ST01", sizeof(h.magic));
@@ -22,7 +22,7 @@ static StateHeader header(const Cps2Rom *rom)
     return h;
 }
 
-int cps2_state_save(const Cps2Machine *s, const Cps2Rom *rom, const char *path)
+int cps2_state_save(const Cps2Machine *s, const RomSet *rom, const char *path)
 {
     Cps2Machine *copy = malloc(sizeof(*copy));
     if (!copy)
@@ -89,7 +89,7 @@ static int sound_valid(const QSound *q)
     return 1;
 }
 
-int cps2_state_load(Cps2Machine *s, const Cps2Rom *rom, const char *path,
+int cps2_state_load(Cps2Machine *s, const RomSet *rom, const char *path,
                     char *error, size_t error_size)
 {
     FILE *file = fopen(path, "rb");
