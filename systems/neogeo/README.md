@@ -1,7 +1,8 @@
 # Neo Geo (MVS / AES)
 
 The SNK Neo Geo MVS in [retrocast](../../README.md), built under
-[issue #68](https://github.com/Viper-Bit/retrocast/issues/68). Open a named MAME
+[issue #68](https://github.com/Viper-Bit/retrocast/issues/68), and the AES home
+console as a mode of it ([issue #117](https://github.com/Viper-Bit/retrocast/issues/117)). Open a named MAME
 set ZIP with `retrocast SET.zip`, or run the headless checker with
 `neogeo_headless ROM_FOLDER SET FRAMES`.
 
@@ -89,6 +90,20 @@ set ZIP with `retrocast SET.zip`, or run the headless checker with
 - **P10, the release (done)**: in the default `SYSTEMS`, so `retrocast` opens Neo
   Geo sets, and `neogeo_headless` and `neogeorecomp` are in the release
   archives. The site lists the sets (`tools/site_data.py neogeo`).
+### The AES (#117)
+
+- **P1, the AES board (done)**: `mode = aes` (`NEOGEO_MODE=aes`) runs a set on
+  the AES with the AES BIOS from `aes.zip`: no coin slots, calendar, test button,
+  watchdog or backup RAM, and the cartridge's own fix layer and Z80 program.
+- **P2, the memory card (done)**: 2 KiB, `aes.card` beside the sets for every game.
+- **P3, against MAME (done)**: 254 of 270 comparable sets match MAME's `aes`
+  driver frame for frame at 20 seconds ([AES compatibility list](docs/compatibility-aes.md)).
+  The comparison found the AES joystick's select lines, which the BIOS uses to
+  see a joystick.
+- **P4, the build contract (done)**: recompiled and built-in programs run on the
+  AES; a folder with only `aes.zip` builds for the AES.
+- **P5, the release (done)**: in the docs, the release kit's README and the site.
+
 ## Loading a set
 
 The shared loader (`core/romset.c`, also used by CPS-2) reads `SET.zip`, then

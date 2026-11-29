@@ -22,7 +22,7 @@ own.
 | Game Gear | a mode of the Master System: 160x144 LCD, 12-bit palette, Start on port $00; recompiled (Z80) | [systems/mastersystem/README.md](systems/mastersystem/README.md) |
 | Capcom Play System I (arcade) | in progress: 210 sets (the plain boards, the Q-Sound games, Pang! 3, most bootlegs) play in `retrocast`, all boot-tested: zips, 68000 and Z80, CPS-A/CPS-B picture, YM2151, OKI and Q-Sound sound, save states, up to four players; recompiled (68000) | [systems/cps1/README.md](systems/cps1/README.md) |
 | Capcom Play System II (arcade) | SDL window, headless runner, and 68000 recompiler; 323 of 324 game sets showed boot progress | [systems/cps2/README.md](systems/cps2/README.md) |
-| Neo Geo MVS (arcade) | MAME game sets with the MVS BIOS: 68000 and Z80, the LSPC picture, YM2610 sound, the protected and encrypted cartridges, backup RAM and save states; recompiled (68000); 278 of 282 game sets boot, 269 match MAME frame for frame at 20 seconds | [systems/neogeo/README.md](systems/neogeo/README.md) |
+| Neo Geo MVS (arcade) and AES (home) | MAME game sets with the MVS BIOS, or as on the AES (`mode = aes`: the AES BIOS from `aes.zip`, the memory card): 68000 and Z80, the LSPC picture, YM2610 sound, the protected and encrypted cartridges, backup RAM and save states; recompiled (68000); 278 of 282 game sets boot, 269 match MAME frame for frame at 20 seconds | [systems/neogeo/README.md](systems/neogeo/README.md) |
 
 ## How it works
 1. Each system has a recompiler (`systems/nes/recomp/` → `nesrecomp`, `systems/gb/recomp/`

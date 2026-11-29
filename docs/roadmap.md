@@ -16,6 +16,7 @@ test; it is "done" only when that test passes in CI.
 | Capcom Play System I | [P1-P8](../systems/cps1/docs/roadmap.md) | P1-P6 done (zips; the machine, picture and sound; `retrocast`; 210 sets; recompiled) |
 | Capcom Play System II | [P1–P6](https://github.com/Viper-Bit/retrocast/issues/67) | P1–P6 done, with SDL gameplay, save states, 323 game sets showing boot progress, and 68000 recompilation. |
 | Neo Geo MVS | [P1–P10](https://github.com/Viper-Bit/retrocast/issues/68) | P1–P10 done: the window, save states, 278 of 282 game sets booting, the protected cartridges and 68000 recompilation. |
+| Neo Geo AES | [P1–P5](https://github.com/Viper-Bit/retrocast/issues/117) | P1–P5 done: the AES board and BIOS (`mode = aes`), the memory card, 254 of 270 comparable sets matching MAME's `aes` frame for frame, and recompiled and built-in programs on the AES. |
 | Next systems | [Systems roadmap](https://github.com/Viper-Bit/retrocast/issues/76) | PC Engine next |
 
 A new system follows the same steps: CPU templates and interpreter

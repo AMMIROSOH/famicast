@@ -20,7 +20,7 @@ Windows (x64, arm64), Linux (x64, arm64; glibc 2.35+), macOS (Apple Silicon). Ea
 | Master System, Game Gear | `sms_headless` | `smsrecomp` |
 | CPS-1 | `cps1_headless` | `cps1recomp` |
 | CPS-2 | `cps2_headless` | `cps2recomp` |
-| Neo Geo MVS | `neogeo_headless` | `neogeorecomp` |
+| Neo Geo MVS and AES | `neogeo_headless` | `neogeorecomp` |
 
 - `kit/`: recompiles your own ROMs into native programs with only CMake and a C compiler installed (SDL3 comes prebuilt)
 
