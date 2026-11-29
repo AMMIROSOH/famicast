@@ -1,0 +1,123 @@
+#include "machine.h"
+#include <string.h>
+
+static int ram_index(uint16_t a) {
+    if (a >= 0x1800 && a < 0x2800) return a - 0x1800;
+    if (a < 0x200) return a + 0x800;
+    return -1;
+}
+
+static uint16_t io_address(uint16_t a) {
+    uint16_t video = a & ~0x0300;
+    if (video < 0x40) return video;
+    uint16_t riot = a & ~0x0160;
+    if (riot >= 0x280 && riot < 0x2a0) return riot;
+    return a;
+}
+
+static int riot_ram(uint16_t a) {
+    return (a & 0xfe80) == 0x0480;
+}
+
+static uint8_t memory(A78Machine *m, uint16_t a) {
+    if (m->bios_size && !(m->control & 4) && (size_t)a >= 0x10000 - m->bios_size)
+        return m->bios[a - (0x10000 - m->bios_size)];
+    int ram = ram_index(a);
+    if (ram >= 0) return m->ram[ram];
+    if (a >= 0x4000) return a78_cart_read(&m->cart, a);
+    return m->cpu.open_bus;
+}
+
+static uint8_t dma_read(void *ctx, uint16_t a) { return memory(ctx, a); }
+
+static unsigned vblank_start(const A78Machine *m) {
+    return m->pal ? 308 : 258;
+}
+
+static void tick(A78Machine *m, unsigned clocks) {
+    while (clocks--) {
+        if (!(m->clock & 1)) a26_tia_tick(&m->tia);
+        if (++m->ri_phase == 6) {
+            m->ri_phase = 0;
+            a26_riot_tick(&m->riot);
+        }
+        if (++m->clock == 454) {
+            m->clock = 0;
+            m->wsync = 0;
+            if (++m->line == (m->pal ? 313u : 263u)) {
+                m->line = 0;
+                ++m->frames;
+            }
+        }
+        if (m->clock == 28 && m->line >= 16 && m->line < vblank_start(m)) {
+            int nmi = 0;
+            unsigned dma = a78_maria_line(&m->maria, dma_read, m, m->line - 16, &nmi);
+            if (nmi) m->cpu.nmi = 1;
+            unsigned stall = (dma + 3) & ~3u;
+            clocks += stall < 426 ? stall : 426;
+        }
+    }
+}
+
+uint8_t cpu_read(Cpu *cpu, uint16_t a) {
+    A78Machine *m = cpu->bus;
+    a = io_address(a);
+    while (m->wsync) tick(m, 1);
+    tick(m, a < 0x20 || (a >= 0x280 && a < 0x2a0) || riot_ram(a) ? 6 : 4);
+    uint8_t value;
+    if (a < 0x20) value = a26_tia_read(&m->tia, a, cpu->open_bus);
+    else if (a == 0x28) value = (m->line < 16 || m->line >= vblank_start(m)) ? 0x80 : 0;
+    else if ((a >= 0x280 && a < 0x2a0) || riot_ram(a)) value = a26_riot_read(&m->riot, a);
+    else value = memory(m, a);
+    return cpu->open_bus = value;
+}
+
+void cpu_write(Cpu *cpu, uint16_t a, uint8_t value) {
+    A78Machine *m = cpu->bus;
+    a = io_address(a);
+    tick(m, a < 0x20 || (a >= 0x280 && a < 0x2a0) || riot_ram(a) ? 6 : 4);
+    cpu->open_bus = value;
+    if (a < 0x20) {
+        if (!m->locked) {
+            m->control = value;
+            m->locked = value & 1;
+        }
+        a26_tia_write(&m->tia, a, value);
+    } else if (a < 0x40) {
+        if (a == 0x24) m->wsync = 1;
+        else if (a != 0x28) m->maria.regs[a - 0x20] = value;
+    } else if ((a >= 0x280 && a < 0x2a0) || riot_ram(a)) {
+        a26_riot_write(&m->riot, a, value);
+    } else if (a >= 0x4000) {
+        a78_cart_write(&m->cart, a, value);
+    } else {
+        int ram = ram_index(a);
+        if (ram >= 0) m->ram[ram] = value;
+    }
+}
+
+int a78_init(A78Machine *m, const uint8_t *rom, size_t size, A78CartType type,
+             const uint8_t *bios, size_t bios_size, int pal) {
+    if ((bios_size && !bios) || bios_size > 0x4000) return -1;
+    memset(m, 0, sizeof *m);
+    if (a78_cart_init(&m->cart, rom, size, type)) return -1;
+    m->bios = bios;
+    m->bios_size = bios_size;
+    m->pal = pal;
+    m->control = bios_size ? 0 : 4;
+    m->cpu.bus = m;
+    m->cpu.decimal_enabled = 1;
+    a26_riot_init(&m->riot);
+    a26_tia_init(&m->tia);
+    cpu_reset(&m->cpu);
+    return 0;
+}
+
+void a78_frame(A78Machine *m) {
+    unsigned frame = m->frames;
+    m->tia.sample_count = 0;
+    while (m->frames == frame) {
+        if (m->cpu.jammed) tick(m, 4);
+        else cpu_step(&m->cpu);
+    }
+}

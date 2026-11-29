@@ -1,0 +1,117 @@
+#include "machine.h"
+#include "palette.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int a78_run_2600(const uint8_t *rom, size_t size, unsigned long frames, const char *ppm);
+
+static size_t load(const char *path, uint8_t *bytes, size_t capacity) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    size_t n = fread(bytes, 1, capacity, f);
+    if (ferror(f) || fgetc(f) != EOF || ferror(f)) n = 0;
+    fclose(f);
+    return n;
+}
+
+int main(int argc, char **argv) {
+    static uint8_t image[4 * 1024 * 1024 + 128], bios[16384];
+    static A78Machine machine;
+    const char *ppm = NULL, *bios_path = NULL, *indices = NULL;
+    unsigned long frames = 60;
+    int compatibility = 0;
+    if (argc < 2) goto usage;
+    for (int i = 2; i < argc; ++i) {
+        const char *option = argv[i];
+        if (!strcmp(option, "--2600")) {
+            compatibility = 1;
+            continue;
+        }
+        if (i + 1 == argc) goto usage;
+        const char *arg = argv[++i];
+        if (!strcmp(option, "--ppm")) ppm = arg;
+        else if (!strcmp(option, "--indices")) indices = arg;
+        else if (!strcmp(option, "--bios")) bios_path = arg;
+        else if (!strcmp(option, "--frames")) {
+            char *end;
+            frames = strtoul(arg, &end, 10);
+            if (*end || !frames || frames > 1000000) goto usage;
+        } else goto usage;
+    }
+    size_t size = load(argv[1], image, sizeof image);
+    if (compatibility) {
+        if (bios_path || indices) goto usage;
+        return a78_run_2600(image, size, frames, ppm);
+    }
+    const uint8_t *rom = image;
+    A78CartType type = A78_LINEAR;
+    int pal = 0;
+    if (size >= 128 && !memcmp(image + 1, "ATARI7800", 9)) {
+        uint32_t declared = ((uint32_t)image[49] << 24) | ((uint32_t)image[50] << 16) |
+                            ((uint32_t)image[51] << 8) | image[52];
+        unsigned mapper = ((unsigned)image[53] << 8) | image[54];
+        int unsupported;
+        if (image[0] >= 4) {
+            /* V4 mapper and expansion fields take precedence over the legacy field. */
+            mapper = image[64];
+            unsupported = mapper > 1 || image[65] || image[66] || image[67] ||
+                          image[68] || image[69];
+            type = mapper == 1 ? A78_SUPERGAME : A78_LINEAR;
+        } else {
+            unsupported = (mapper & ~2u) != 0;
+            type = mapper & 2 ? A78_SUPERGAME : A78_LINEAR;
+        }
+        if (declared != size - 128 || unsupported) {
+            fprintf(stderr, "unsupported A78 cartridge header\n");
+            return 1;
+        }
+        rom += 128;
+        size -= 128;
+        pal = image[57] & 1;
+    }
+    size_t bios_size = bios_path ? load(bios_path, bios, sizeof bios) : 0;
+    if ((bios_path && !bios_size) || a78_init(&machine, rom, size, type, bios, bios_size, pal)) {
+        fprintf(stderr, "cannot load cartridge or BIOS\n");
+        return 1;
+    }
+    if (indices && ppm && !strcmp(indices, ppm)) goto usage;
+    FILE *capture = indices ? fopen(indices, "wb") : NULL;
+    if (indices && !capture) {
+        perror(indices);
+        return 1;
+    }
+    for (unsigned long i = 0; i < frames; ++i) {
+        a78_frame(&machine);
+        if (capture && fwrite(machine.maria.pixels, 1, sizeof machine.maria.pixels, capture)
+                       != sizeof machine.maria.pixels) {
+            perror(indices);
+            fclose(capture);
+            return 1;
+        }
+    }
+    if (capture && fclose(capture)) {
+        perror(indices);
+        return 1;
+    }
+    if (ppm) {
+        FILE *f = fopen(ppm, "wb");
+        if (!f) return 1;
+        fprintf(f, "P6\n%d %d\n255\n", A78_WIDTH, A78_HEIGHT);
+        for (size_t i = 0; i < sizeof machine.maria.pixels; ++i) {
+            uint32_t rgb = a26_palette_color(machine.maria.pixels[i], pal);
+            uint8_t pixel[] = {(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb};
+            fwrite(pixel, 1, sizeof pixel, f);
+        }
+        int error = ferror(f);
+        if (fclose(f) || error) return 1;
+    }
+    printf("%u frames, PC=%04x%s\n", machine.frames, (unsigned)machine.cpu.pc,
+           machine.cpu.jammed ? " (CPU jammed)" : "");
+    return machine.cpu.jammed ? 1 : 0;
+
+usage:
+    fprintf(stderr, "usage: atari7800_headless ROM [--2600 | --bios FILE] [--frames N] [--ppm FILE] [--indices FILE]\n"
+                    "  --indices writes one byte per pixel for each 320x240 Atari 7800 frame.\n");
+    return 2;
+}

@@ -133,7 +133,11 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=cl -DFRONTEND=OFF -DWERROR=ON -DTESTS=ON -DSYSTEMS=${{ matrix.system }} || exit /b 1
           cmake --build build
       - name: Test
+        if: matrix.system != 'atari7800'
         run: python -m unittest discover -s tests/${{ matrix.system }} -t . -v
+      - name: Test Atari 7800
+        if: matrix.system == 'atari7800'
+        run: ctest --test-dir build --output-on-failure --no-tests=error -R ^atari7800_
 
   # The window program (retrocast, SDL3 built from source) with the touched
   # systems: MSVC; and the system detection over the same build (its C part
