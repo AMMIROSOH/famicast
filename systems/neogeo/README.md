@@ -24,8 +24,7 @@ default `SYSTEMS` list or the release yet.
   - **Result**: 184 of the 186 plain cartridges (MAME's `neobase`) reach their
     title and attract screens, and a coin and Start begin a game. The two others
     are `ssideki3`, which runs but only drew a black frame at the sampled time, and
-    `mvstemp`, which MAME also marks as not working. Protected and encrypted
-    boards show the BIOS crosshatch until P4.
+    `mvstemp`, which MAME also marks as not working.
 - **P3, the YM2610 (done)**: stereo at 8 MHz / 144 (55,555.6 Hz), mixed as MAME
   mixes the Neo Geo.
   - **FM**: four channels on the OPN core shared with the Genesis (`core/audio/opn.c`).
@@ -35,8 +34,21 @@ default `SYSTEMS` list or the release yet.
   - **Checked against MAME**: register writes replayed through MAME 0.289's ymfm.
     ADPCM-A, ADPCM-B and the SSG match it sample for sample. FM matches closely,
     but not bit for bit (see the verification log).
-- **P4–P6**: the encrypted and protected sets, the boot test, and the recompiler.
-  Not started.
+- **P4, the protected and encrypted sets (done)**: MAME's cartridge devices
+  ported to C (`runtime/cart.c`), chosen by the set's board in the table.
+  - **At load**: the CMC42 and CMC50 sprite and fix encryption, the CMC50 Z80
+    ROM, NEO-PCM2 sample scrambling, the SMA and PVC program scrambles, the
+    kof98 and kof2002-family block shuffles, and the bootlegs' own decoders
+    and patches. The set's ROMs are decrypted in place.
+  - **On the bus**: the SMA random numbers and banking, the PVC colour
+    packing and banking, the kof98 and mslugx ALTERA chips, Fatal Fury 2's
+    ALPHA-8921, the bootleg RAM and banks, cartridge RAM for `jockeygp` and
+    `vliner`, and fix-layer banking for boards with more than 128 KiB of it.
+  - **Result**: all 93 protected and encrypted sets reach their title and
+    attract screens.
+  - **Not done**: the special inputs of `vliner`, `irrmaze`, `kizuna4p` and the
+    mahjong sets.
+- **P5–P6**: the boot test and the recompiler. Not started.
 
 ## Loading a set
 

@@ -276,6 +276,9 @@ uint16_t m68k_read(M68k *c, uint32_t a, unsigned fc, unsigned strobe)
     (void)fc;
     NeoMachine *s = c->bus;
     a &= 0xfffffe;
+    uint16_t value;
+    if (s->cart.type && a >= 0x80 && neogeo_cart_read(s, a, &value))
+        return value;
     if (a < 0x80)
         return s->latch & 2 ? rom_word(s->program, s->program_size, a) : rom_word(s->bios, s->bios_size, a);
     if (a < 0x100000)
@@ -343,6 +346,8 @@ void m68k_write(M68k *c, uint32_t a, uint16_t v, unsigned fc, unsigned strobe)
     (void)fc;
     NeoMachine *s = c->bus;
     a &= 0xfffffe;
+    if (s->cart.type && neogeo_cart_write(s, a, v, strobe))
+        return;
     if (a >= 0x100000 && a < 0x200000) {
         store(s->work + (a & 0xffff), v, strobe);
     } else if (a >= 0x2ffff0 && a < 0x300000) {
@@ -421,6 +426,7 @@ void neogeo_machine_reset(NeoMachine *s)
         audio_bank(s, w, banks[w]);
     s->watchdog_due = s->cpu.cycles + WATCHDOG_CLOCKS;
     update_ipl(s);
+    neogeo_cart_reset(&s->cart);
     ym2610_reset(&s->ym, s->ym.rom_a, s->ym.rom_a_size, s->ym.rom_b, s->ym.rom_b_size);
     uint64_t tstates = s->audio.tstates;
     z80_reset(&s->audio);
@@ -430,9 +436,11 @@ void neogeo_machine_reset(NeoMachine *s)
     s->cpu.cycles = cycles;
 }
 
-int neogeo_machine_init(NeoMachine *s, const RomSet *rom)
+int neogeo_machine_init(NeoMachine *s, RomSet *rom)
 {
     memset(s, 0, sizeof(*s));
+    if (neogeo_cart_init(&s->cart, rom))
+        return -1;
     size_t zoom_size;
     s->game = rom->game;
     s->program = region(rom, "maincpu", &s->program_size);
