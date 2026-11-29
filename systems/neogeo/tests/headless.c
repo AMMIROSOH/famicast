@@ -14,7 +14,9 @@
  * runs that code; --diff also runs an interpreter-only machine beside it and
  * compares the two every frame. NEOGEO_STATE_AT=F saves a state at frame F,
  * then loads it and runs from there again: the machine must end the same.
- * NEOGEO_EMBED_OUTPUT=PATH writes the loaded set as C, for EMBED_ROM. */
+ * NEOGEO_EMBED_OUTPUT=PATH writes the loaded set as C, for EMBED_ROM.
+ * NEOGEO_MODE=aes runs the set on an AES with the AES BIOS from aes.zip (the
+ * BIOS argument is then one of its options); mvs (the default) as MAME does. */
 #include "machine.h"
 
 #include <stdio.h>
@@ -154,9 +156,16 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s: not a MAME Neo Geo set\n", argv[2]);
         return 2;
     }
+    const char *mode = getenv("NEOGEO_MODE");
+    int aes = mode && !strcmp(mode, "aes");
+    if (mode && !aes && strcmp(mode, "mvs")) {
+        fputs("NEOGEO_MODE: mvs or aes\n", stderr);
+        return 2;
+    }
+    const RomGame *board = aes ? neogeo_aes_bios() : game;  /* whose BIOS options apply */
     unsigned bios = 0;
-    for (unsigned i = 0; argc == 5 && i < game->bios_count; ++i)
-        if (!strcmp(argv[4], game->bios[i]))
+    for (unsigned i = 0; argc == 5 && i < board->bios_count; ++i)
+        if (!strcmp(argv[4], board->bios[i]))
             bios = i + 1;
     if (argc == 5 && !bios) {
         fprintf(stderr, "%s: no BIOS option %s\n", game->id, argv[4]);
@@ -164,11 +173,15 @@ int main(int argc, char **argv)
     }
     RomSet rom;
     char error[256];
-    if (rom_open(neogeo_games, neogeo_game_count, game, bios, argv[1], &rom, error, sizeof error)) {
+    if (neogeo_open(game, aes, bios, argv[1], &rom, error, sizeof error)) {
         fprintf(stderr, "%s\n", error);
         return 1;
     }
     const char *embed_path = getenv("NEOGEO_EMBED_OUTPUT");
+    if (embed_path && aes) {  /* shortcut: the embedded set is MVS's region layout; AES builds come in #117 P4 */
+        fputs("NEOGEO_EMBED_OUTPUT: not in AES mode yet\n", stderr);
+        return 2;
+    }
     if (embed_path && write_embedded(embed_path, &rom)) {
         perror(embed_path);
         return 1;
@@ -210,7 +223,7 @@ int main(int argc, char **argv)
     }
     if (diff) {  /* a second copy of the set: the cartridge is decrypted in place */
         reference = malloc(sizeof(*reference));
-        if (!reference || rom_open(neogeo_games, neogeo_game_count, game, bios, argv[1], &reference_rom,
+        if (!reference || neogeo_open(game, aes, bios, argv[1], &reference_rom,
                                    error, sizeof error) || neogeo_machine_init(reference, &reference_rom)) {
             fprintf(stderr, "%s: could not start the interpreter for --diff\n", game->id);
             return 1;

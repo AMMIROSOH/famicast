@@ -18,9 +18,16 @@ static const char SETTINGS[] =
     "# bios: a BIOS option of the set, as MAME names it (unibios40, japan, asia, ...),\n"
     "# or default for MAME's (euro). A recompiled game with its set built in keeps the\n"
     "# BIOS it was built with.\n"
-    "bios = default\n";
+    "bios = default\n"
+    "\n"
+    "# mode: mvs = the arcade board, as MAME runs the sets; aes = the home console,\n"
+    "# with the AES BIOS from aes.zip beside the set (then bios is one of its options:\n"
+    "# asia, japan, unibios40, ...). The AES has no backup RAM (SET.nv) and keeps its\n"
+    "# own save states (SET.aes.state).\n"
+    "mode = mvs\n";
 
 static char bios_name[32];
+static int aes_mode;
 
 static NeoMachine machine;
 static RomSet rom;
@@ -31,7 +38,7 @@ static void close_game(void)
 {
     if (!loaded)
         return;
-    if (!SDL_SaveFile(nv_path, machine.sram, sizeof(machine.sram)))
+    if (*nv_path && !SDL_SaveFile(nv_path, machine.sram, sizeof(machine.sram)))
         SDL_Log("%s: %s", nv_path, SDL_GetError());
 #ifdef NEOGEO_HAS_RECOMP
     if (machine.executed) {  /* the code the interpreter ran, for the next build */
@@ -79,25 +86,28 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
     const RomGame *game = rom_find(neogeo_games, neogeo_game_count, id);
     if (!game)
         return snprintf(error, error_size, "Unknown Neo Geo MAME set: %s", id), 1;
+    int aes = aes_mode && !embedded;  /* shortcut: a built-in set keeps the MVS until #117 P4 */
+    const RomGame *board = aes ? neogeo_aes_bios() : game;  /* whose BIOS options apply */
     unsigned bios = 0;
-    for (unsigned i = 0; *bios_name && !embedded && i < game->bios_count; ++i)
-        if (!strcmp(bios_name, game->bios[i]))
+    for (unsigned i = 0; *bios_name && !embedded && i < board->bios_count; ++i)
+        if (!strcmp(bios_name, board->bios[i]))
             bios = i + 1;
     if (*bios_name && !embedded && !bios) {
-        size_t at = (size_t)snprintf(error, error_size, "neogeo.ini: bios = %s is not an option of %s. Options:", bios_name, id);
-        for (unsigned i = 0; i < game->bios_count && at < error_size; ++i)
-            at += (size_t)snprintf(error + at, error_size - at, " %s", game->bios[i]);
+        size_t at = (size_t)snprintf(error, error_size, "neogeo.ini: bios = %s is not an option of %s. Options:",
+                                     bios_name, aes ? "the AES" : id);
+        for (unsigned i = 0; i < board->bios_count && at < error_size; ++i)
+            at += (size_t)snprintf(error + at, error_size - at, " %s", board->bios[i]);
         return 1;
     }
 #ifdef NEOGEO_EMBEDDED
     if (embedded && neogeo_open_embedded(&neogeo_embedded, &rom))
         return snprintf(error, error_size, "out of memory"), 1;
 #endif
-    if (!embedded && rom_open(neogeo_games, neogeo_game_count, game, bios, folder, &rom, error, error_size))
+    if (!embedded && neogeo_open(game, aes, bios, folder, &rom, error, error_size))
         return 1;
     if (neogeo_machine_init(&machine, &rom)) {
         rom_unload(&rom);
-        return snprintf(error, error_size, "%s: could not start the machine. Check neogeo.zip.", id), 1;
+        return snprintf(error, error_size, "%s: could not start the machine. Check %s.zip.", id, aes ? "aes" : "neogeo"), 1;
     }
 #ifdef NEOGEO_HAS_RECOMP
     extern const NeoRecomp neogeo_recomp_program;
@@ -109,8 +119,11 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
         SDL_Log("No memory to record the code the interpreter runs");
 #endif
     loaded = 1;
-    snprintf(nv_path, sizeof nv_path, "%s/%s.nv", folder, id);
-    snprintf(info->state_path, sizeof info->state_path, "%s/%s.state", folder, id);
+    if (aes)
+        nv_path[0] = 0;
+    else
+        snprintf(nv_path, sizeof nv_path, "%s/%s.nv", folder, id);
+    snprintf(info->state_path, sizeof info->state_path, "%s/%s%s.state", folder, id, aes ? ".aes" : "");
     size_t size = 0;
     void *saved = SDL_LoadFile(nv_path, &size);
     if (saved && size == sizeof(machine.sram))
@@ -171,6 +184,8 @@ static const char *halted(char *text, size_t size)
 
 static int setting(const char *key, const char *value)
 {
+    if (!strcmp(key, "mode") && (!strcmp(value, "mvs") || !strcmp(value, "aes")))
+        return aes_mode = !strcmp(value, "aes"), 1;
     if (strcmp(key, "bios") || strlen(value) >= sizeof(bios_name))
         return 0;
     snprintf(bios_name, sizeof bios_name, "%s", strcmp(value, "default") ? value : "");

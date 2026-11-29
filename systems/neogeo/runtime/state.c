@@ -104,7 +104,7 @@ int neogeo_state_load(NeoMachine *s, const char *path, char *error, size_t error
               fgetc(file) != EOF || ferror(file) ||
               found.crc != zip_crc32((const uint8_t *)copy, sizeof(*copy)) ||
               copy->sample_count > NEOGEO_AUDIO_MAX || copy->cpu.ipl > 7 || copy->ym.address > 0x1ff ||
-              copy->code_size != s->code_size;
+              copy->code_size != s->code_size || copy->aes != s->aes;
     fclose(file);
     if (bad) {
         free(copy);

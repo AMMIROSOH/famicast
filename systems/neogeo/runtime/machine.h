@@ -69,6 +69,7 @@ typedef struct {
     const RomGame *game;
     const uint8_t *program, *bios, *audio_bios, *audio_rom, *fix, *fix_bios, *sprites, *zoom;
     size_t program_size, bios_size, audio_bios_size, audio_size, fix_size, fix_bios_size, sprite_size;
+    uint8_t aes;                /* the AES console: no fix-layer BIOS (its sets have none) */
     uint32_t sprite_mask;       /* pixel addresses wrap at the sprite ROM's size rounded up to a power of 2 */
 
     uint8_t work[0x10000], sram[0x10000], audio_ram[0x800];
@@ -105,6 +106,13 @@ typedef struct {
     uint32_t frame[NEOGEO_WIDTH * NEOGEO_HEIGHT];
     unsigned frames;
 } NeoMachine;
+
+/* load.c: opens a set as an MVS (aes 0: MAME's set, bios an option of it) or an
+ * AES (the cartridge with the main BIOS of MAME's aes set, bios an option of
+ * that; 0 is the default). The AES needs aes.zip, not neogeo.zip. */
+int neogeo_open(const RomGame *game, int aes, unsigned bios, const char *folder, RomSet *rom,
+                char *error, size_t error_size);
+const RomGame *neogeo_aes_bios(void);
 
 /* The set must outlive the machine; its cartridge is decrypted in place, so
  * give each loaded set to one machine once. */

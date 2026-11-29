@@ -326,15 +326,17 @@ uint16_t m68k_read(M68k *c, uint32_t a, unsigned fc, unsigned strobe)
         return rom_word(s->program, s->program_size, s->bank_base + (a & 0xfffff));
     if (a < 0x400000) {
         switch (a >> 17 & 7) {
-        case 0: /* 0x300000: P1 and the DIP switches, 0x300080 the test button */
-            return a & 0x80 ? s->test : (uint16_t)(s->p1 << 8 | 0xff);
-        case 1: /* 0x320000 */
+        case 0: /* 0x300000: P1 and the DIP switches, 0x300080 the test button (the AES has neither) */
+            return a & 0x80 && !s->aes ? s->test : (uint16_t)(s->p1 << 8 | 0xff);
+        case 1: /* 0x320000; the AES has no coin slots or calendar */
             audio_run(s);
+            if (s->aes)
+                return (uint16_t)(s->sound_reply << 8);
             return (uint16_t)(s->sound_reply << 8 | rtc_data(s) << 7 | rtc_tp(s) << 6 | s->coins);
         case 2: /* 0x340000 */
             return (uint16_t)(s->p2 << 8 | 0xff);
-        case 4: /* 0x380000: start, select; no memory card; MVS */
-            return (uint16_t)(0x8000 | 0x7000 | (s->system & 15) << 8 | 0xff);
+        case 4: /* 0x380000: start, select; no memory card; bit 15 the board, 1 MVS, 0 AES */
+            return (uint16_t)((s->aes ? 0 : 0x8000) | 0x7000 | (s->system & 15) << 8 | 0xff);
         case 6: /* 0x3c0000 */
             if (strobe == 1)
                 return unmapped(s) & 0xff;
@@ -351,7 +353,7 @@ uint16_t m68k_read(M68k *c, uint32_t a, unsigned fc, unsigned strobe)
         return s->palette[(s->latch >> 7 & 1) * 0x1000 + (a >> 1 & 0xfff)];
     if (a >= 0xc00000 && a < 0xd00000)
         return rom_word(s->bios, s->bios_size, a & 0x1ffff);
-    if (a >= 0xd00000 && a < 0xe00000)
+    if (a >= 0xd00000 && a < 0xe00000 && !s->aes)  /* the MVS's backup RAM */
         return be16(s->sram + (a & 0xffff));
     return unmapped(s);
 }
@@ -392,7 +394,7 @@ void m68k_write(M68k *c, uint32_t a, uint16_t v, unsigned fc, unsigned strobe)
     } else if (a >= 0x300000 && a < 0x400000) {
         switch (a >> 17 & 7) {
         case 0:
-            if (strobe & 1)
+            if (strobe & 1 && !s->aes)
                 s->watchdog_due = c->cycles + WATCHDOG_CLOCKS;
             break;
         case 1:
@@ -440,7 +442,7 @@ void m68k_write(M68k *c, uint32_t a, uint16_t v, unsigned fc, unsigned strobe)
         }
     } else if (a >= 0x400000 && a < 0x800000) {
         neogeo_palette_write(s, (s->latch >> 7 & 1) * 0x1000 + (a >> 1 & 0xfff), v);
-    } else if (a >= 0xd00000 && a < 0xe00000 && (s->latch & 0x40)) {
+    } else if (a >= 0xd00000 && a < 0xe00000 && (s->latch & 0x40) && !s->aes) {
         store(s->sram + (a & 0xffff), v, strobe);
     }
 }
@@ -461,7 +463,7 @@ void neogeo_machine_reset(NeoMachine *s)
     static const uint8_t banks[4] = {0x1e, 0x0e, 0x06, 0x02};
     for (unsigned w = 0; w < 4; ++w)
         audio_bank(s, w, banks[w]);
-    s->watchdog_due = s->cpu.cycles + WATCHDOG_CLOCKS;
+    s->watchdog_due = s->aes ? UINT64_MAX : s->cpu.cycles + WATCHDOG_CLOCKS;  /* the AES has none */
     update_ipl(s);
     neogeo_cart_reset(&s->cart);
     ym2610_reset(&s->ym, s->ym.rom_a, s->ym.rom_a_size, s->ym.rom_b, s->ym.rom_b_size);
@@ -486,6 +488,7 @@ int neogeo_machine_init(NeoMachine *s, RomSet *rom)
     s->audio_rom = region(rom, "audiocpu", &s->audio_size);
     s->fix = region(rom, "fixed", &s->fix_size);
     s->fix_bios = rom_region(rom, "fixedbios", &s->fix_bios_size);
+    s->aes = !s->fix_bios;
     s->sprites = region(rom, "sprites", &s->sprite_size);
     for (s->sprite_mask = 1; s->sprite_mask < s->sprite_size * 2; s->sprite_mask <<= 1)
         ;
