@@ -158,6 +158,35 @@ class TestDetect(unittest.TestCase):
                 capture_output=True, text=True)
             self.assertEqual((result.returncode, result.stderr.strip()), (0, "cps2"))
 
+    def test_neogeo_cartridge_chip(self):
+        built_ids = subprocess.run([RUNNER, "--systems"], capture_output=True, text=True).stdout.split()
+        if "neogeo" not in built_ids:
+            self.skipTest("Neo Geo detector is absent")
+        for i, (name, crc, size, want) in enumerate([
+                ("mslug.zip", 0x08d8daa5, 2097152, "neogeo"),  # its program chip, renamed
+                ("kof97k.zip", 0xbbea9070, 131072, "neogeo"),   # a clone with only its sound program
+                ("neogeo.zip", 0x9036d879, 131072, None)]):      # the BIOS alone: no game
+            file = io.BytesIO()
+            with zipfile.ZipFile(file, "w") as archive:
+                archive.writestr("renamed.bin", b"x")
+            raw = bytearray(file.getvalue())
+            central = raw.index(b"PK\x01\x02")
+            struct.pack_into("<I", raw, central + 16, crc)
+            struct.pack_into("<I", raw, central + 24, size)
+            path = self.write("neogeo%d" % i, name, raw)
+            with self.subTest(file=name):
+                result = subprocess.run([RUNNER, path], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0 if want else 1, result.stderr)
+                if want:
+                    self.assertEqual(result.stdout.strip(), want)
+                if shutil.which("cmake"):
+                    result = subprocess.run(
+                        ["cmake", "-DFILE=" + path, "-P", os.path.join(ROOT, "cmake", "detect_system.cmake")],
+                        capture_output=True, text=True)
+                    self.assertEqual(result.returncode == 0, want is not None, result.stderr)
+                    if want:
+                        self.assertEqual(result.stderr.strip(), want)
+
     @unittest.skipUnless(shutil.which("cmake"), "no cmake")
     def test_cmake_rules_agree(self):
         script = os.path.join(ROOT, "cmake", "detect_system.cmake")
