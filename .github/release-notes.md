@@ -20,6 +20,7 @@ Windows (x64, arm64), Linux (x64, arm64; glibc 2.35+), macOS (Apple Silicon). Ea
 | Master System, Game Gear | `sms_headless` | `smsrecomp` |
 | CPS-1 | `cps1_headless` | `cps1recomp` |
 | CPS-2 | `cps2_headless` | `cps2_recompile` |
+| Neo Geo MVS | `neogeo_headless` | `neogeo_recompile` |
 
 - `kit/`: recompiles your own ROMs into native programs with only CMake and a C compiler installed (SDL3 comes prebuilt)
 
@@ -27,4 +28,4 @@ Windows (x64, arm64), Linux (x64, arm64; glibc 2.35+), macOS (Apple Silicon). Ea
 
 **Do not share recompiled programs: they contain the game.**
 
-Supported games and known limitations: [NES](https://github.com/Viper-Bit/retrocast/blob/main/systems/nes/README.md#mappers), [Game Boy](https://github.com/Viper-Bit/retrocast/blob/main/systems/gb/README.md#not-yet), [Genesis](https://github.com/Viper-Bit/retrocast/blob/main/systems/genesis/README.md#status), [Atari 2600](https://github.com/Viper-Bit/retrocast/blob/main/systems/atari2600/README.md#status), [Master System and Game Gear](https://github.com/Viper-Bit/retrocast/blob/main/systems/mastersystem/README.md#status), [CPS-1](https://github.com/Viper-Bit/retrocast/blob/main/systems/cps1/README.md#status), [CPS-2](https://github.com/Viper-Bit/retrocast/blob/main/systems/cps2/README.md#status).
+Supported games and known limitations: [NES](https://github.com/Viper-Bit/retrocast/blob/main/systems/nes/README.md#mappers), [Game Boy](https://github.com/Viper-Bit/retrocast/blob/main/systems/gb/README.md#not-yet), [Genesis](https://github.com/Viper-Bit/retrocast/blob/main/systems/genesis/README.md#status), [Atari 2600](https://github.com/Viper-Bit/retrocast/blob/main/systems/atari2600/README.md#status), [Master System and Game Gear](https://github.com/Viper-Bit/retrocast/blob/main/systems/mastersystem/README.md#status), [CPS-1](https://github.com/Viper-Bit/retrocast/blob/main/systems/cps1/README.md#status), [CPS-2](https://github.com/Viper-Bit/retrocast/blob/main/systems/cps2/README.md#status), [Neo Geo](https://github.com/Viper-Bit/retrocast/blob/main/systems/neogeo/README.md#status).

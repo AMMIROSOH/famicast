@@ -26,6 +26,7 @@ WHAT IS IN HERE
     Master System, Game Gear   sms_headless        smsrecomp
     CPS-1                      cps1_headless       cps1recomp
     CPS-2                      cps2_headless       cps2_recompile
+    Neo Geo MVS                neogeo_headless     neogeo_recompile
 
     *_headless      Plays a game without a window, for scripts and checks
                     (frames to run, pictures, sound, recordings, ...).
@@ -36,6 +37,10 @@ WHAT IS IN HERE
     Keep the named MAME game and parent ZIPs in ROM_FOLDER, plus qsound.zip
     when running the machine. See kit/systems/cps2/README.md for captures and
     recompiling.
+
+    Neo Geo usage: neogeo_headless ROM_FOLDER SET_ID FRAMES [BIOS]
+    Keep the named MAME set ZIP, its parent ZIP and neogeo.zip (the BIOS) in
+    ROM_FOLDER. See kit/systems/neogeo/README.md for captures and recompiling.
 
   kit/            Everything needed to build a recompiled game into a
                   native program (see below), with SDL3 prebuilt.

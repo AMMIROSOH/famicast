@@ -23,6 +23,7 @@ SYSTEMS = {
     "atari2600": ("atari2600_headless", (".a26", ".bin"), 300, True),
     "cps1": ("cps1_headless", (".zip",), 1200, True),
     "cps2": ("cps2_headless", (".zip",), 1950, False),
+    "neogeo": ("neogeo_headless", (".zip",), 1184, False),
 }
 STOPPED = re.compile(r"\bhalted\b|jammed=1|result: (halted|locked)")
 RANK = {"ok": 0, "partial": 1, "no": 2}
@@ -222,10 +223,63 @@ def cps2_site(folders, frames, images):
         return list(pool.map(entry, groups.items()))
 
 
+def neogeo_site(folders, frames, images):
+    """Neo Geo sets by parent, each probed as tools/neogeo_boot.py does (MAME's
+    default BIOS, from power-on); a booting version's last frame is the picture."""
+    from cps2_rom_audit import read_table, stack
+    from neogeo_boot import BIOS_SETS, probe
+    from neogeo_rom_audit import TABLE
+
+    catalog = {k: v for k, v in read_table(TABLE, "neogeo").items()
+               if k not in BIOS_SETS and not k.startswith("ng_")}
+    groups = {}
+    for gid in catalog:  # the eldest game: every chain ends at the BIOS set
+        parent = [name for name in stack(catalog, gid) if name in catalog][-1]
+        groups.setdefault(parent, []).append(gid)
+    runner = os.path.abspath(os.path.join(BUILD, "neogeo_headless" + EXE))
+    if not os.path.isfile(runner):
+        raise FileNotFoundError(runner)
+    folders = [os.path.abspath(folder) for folder in folders]
+
+    def booted(gid):
+        for folder in folders:
+            if probe(runner, folder, gid, frames, None)[0] == "Boot progress":
+                return folder
+        return None
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        where = dict(zip(catalog, pool.map(booted, catalog)))
+
+    def entry(item):
+        parent, members = item
+        versions = [parent] + sorted(gid for gid in members if gid != parent)
+        compatible = [gid for gid in versions if where[gid]]
+        image = None
+        if compatible:
+            gid = compatible[0]
+            with tempfile.TemporaryDirectory() as work:
+                ppm = os.path.join(work, "frame.ppm")
+                env = {k: v for k, v in os.environ.items() if not k.startswith("NEOGEO_")}
+                env["NEOGEO_FRAME"] = ppm
+                result = subprocess.run([runner, where[gid], gid, str(frames)], env=env, capture_output=True, timeout=300)
+                if result.returncode == 0 and os.path.isfile(ppm):
+                    with open(ppm, "rb") as file:
+                        if colours(file.read()) > 2:
+                            image = image_name(gid)
+                            thumbnail(ppm, os.path.join(images, "neogeo", image + ".webp"))
+        return {"title": title_of(catalog[parent]["title"]), "id": parent,
+                "status": "ok" if compatible else "no", "versions": versions, "image": image,
+                "failing": [gid for gid in versions if not where[gid]]}
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(entry, groups.items()))
+
+
 def make(system, folders, frames=None, images=None):
     frames = frames or SYSTEMS[system][2]
-    if system == "cps2":
-        write_data(system, cps2_site(folders, frames, images), images)
+    if system in ("cps2", "neogeo"):  # MAME sets: by set name, grouped by parent
+        site = cps2_site if system == "cps2" else neogeo_site
+        write_data(system, site(folders, frames, images), images)
         return
     games = {}
     for folder in folders:

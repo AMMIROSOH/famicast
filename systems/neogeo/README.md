@@ -1,8 +1,9 @@
 # Neo Geo (MVS / AES)
 
-The SNK Neo Geo in [retrocast](../../README.md), in progress under
-[issue #68](https://github.com/Viper-Bit/retrocast/issues/68). It is not in the
-default `SYSTEMS` list or the release yet.
+The SNK Neo Geo MVS in [retrocast](../../README.md), built under
+[issue #68](https://github.com/Viper-Bit/retrocast/issues/68). Open a named MAME
+set ZIP with `retrocast SET.zip`, or run the headless checker with
+`neogeo_headless ROM_FOLDER SET FRAMES`.
 
 ## Status
 
@@ -85,6 +86,9 @@ default `SYSTEMS` list or the release yet.
   without the ZIP. Its saves then go beside the program. On quitting, the window
   writes the code the interpreter ran to `NAME.misses`, and the next build
   recompiles that code too. Neo Geo adds no build options of its own.
+- **P10, the release (done)**: in the default `SYSTEMS`, so `retrocast` opens Neo
+  Geo sets, and `neogeo_headless` and `neogeo_recompile` are in the release
+  archives. The site lists the sets (`tools/site_data.py neogeo`).
 ## Loading a set
 
 The shared loader (`core/romset.c`, also used by CPS-2) reads `SET.zip`, then

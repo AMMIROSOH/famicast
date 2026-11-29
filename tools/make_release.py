@@ -31,7 +31,7 @@ KIT_FILES = ["CMakeLists.txt", "cmake", "core", "cpu", "systems"]
 PROGRAMS = ("retrocast", "nes_headless", "nesrecomp", "gb_headless", "gbrecomp",
             "genesis_headless", "mdrecomp", "atari2600_headless", "atari2600recomp",
             "sms_headless", "smsrecomp", "cps1_headless", "cps1recomp",
-            "cps2_headless", "cps2_recompile")
+            "cps2_headless", "cps2_recompile", "neogeo_headless", "neogeo_recompile")
 
 def run(*cmd, cwd=None):
     print("+", " ".join(cmd), flush=True)
@@ -193,6 +193,10 @@ def main():
     with open(cps2_image, "wb") as f:
         f.write(vectors + vectors + bytes.fromhex("702a60fe"))
     run(os.path.join(stage, "cps2_recompile" + EXE), cps2_image, cps2_source)
+    neogeo_code = os.path.join(work, "kit_check_neogeo.p1")  # the fixed P ROM: vectors, then code at $100
+    with open(neogeo_code, "wb") as f:
+        f.write(bytes.fromhex("0010f30000000100").ljust(0x100, bytes(1)) + bytes.fromhex("702a60fe").ljust(0x100, bytes(1)))
+    run(os.path.join(stage, "neogeo_recompile" + EXE), neogeo_code, os.path.join(work, "kit_check_neogeo.c"))
     cmake_build(kit, kit_build, "-DROMS=" + ";".join((rom, gb_rom, md_rom, atari_rom, sms_rom, gg_rom)))
     run(os.path.join(kit_build, "kit_check_headless" + EXE), "--frames", "30")
     run(os.path.join(stage, "nes_headless" + EXE), rom, "--frames", "30")
