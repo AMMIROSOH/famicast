@@ -48,7 +48,17 @@ default `SYSTEMS` list or the release yet.
     attract screens.
   - **Not done**: the special inputs of `vliner`, `irrmaze`, `kizuna4p` and the
     mahjong sets.
-- **P5–P6**: the boot test and the recompiler. Not started.
+- **P5, the boot test (done)**: `tools/neogeo_boot.py` runs every game set for
+  20 emulated seconds and writes [the compatibility list](docs/compatibility.md).
+  With `--mame` it also compares the last frame with MAME's frame of the same
+  number (snapshots from `tools/neogeo_mame_snap.lua`).
+  - **Result**: 278 of 282 sets boot. Three need chips MAME lists as undumped,
+    and `mvstemp` stays black, as MAME marks it not working. 27 last frames
+    match MAME pixel for pixel.
+  - **Timing gap**: the other sets show the right screens later than MAME.
+    MAME's first BIOS picture (frame 60) appears at our frame 92, and games add
+    drift of their own.
+- **P6**: the recompiler. Not started.
 
 ## Loading a set
 

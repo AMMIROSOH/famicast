@@ -52,7 +52,7 @@ jobs:
           grep -Fx 'ssf2u maincpu ssfu.03a: missing or damaged chip' "$RUNNER_TEMP/cps2-error"
       - name: Build and check the shared and Neo Geo ROM loaders
         run: |
-          python -m unittest tests.test_neogeo_rom_audit
+          python -m unittest tests.test_neogeo_rom_audit tests.test_neogeo_boot
           gcc -std=c11 -Wall -Wextra -Werror -Icore core/romset_test.c core/{zip,file,romset}.c -o "$RUNNER_TEMP/romset-test"
           "$RUNNER_TEMP/romset-test"
           gcc -std=c11 -Wall -Wextra -Werror -Icore -Isystems/neogeo/runtime systems/neogeo/tests/rom_check.c systems/neogeo/runtime/games.c core/{zip,file,romset}.c -o "$RUNNER_TEMP/neogeo-rom-check"
