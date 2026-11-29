@@ -13,8 +13,8 @@ import json
 import subprocess
 import sys
 
-SYSTEMS = ["nes", "gb", "genesis", "atari2600", "mastersystem", "cps1"]  # CPS-2 runs in the CI data job
-CPUS = {"6502": ["nes", "atari2600"], "sm83": ["gb"], "m68k": ["genesis", "cps1"], "z80": ["genesis", "mastersystem", "cps1"]}  # cpu/<name>/ -> systems (CMakeLists.txt CPU_<system>)
+SYSTEMS = ["nes", "gb", "genesis", "atari2600", "atari7800", "mastersystem", "cps1"]  # CPS-2 runs in the CI data job
+CPUS = {"6502": ["nes", "atari2600", "atari7800"], "sm83": ["gb"], "m68k": ["genesis", "cps1"], "z80": ["genesis", "mastersystem", "cps1"]}  # cpu/<name>/ -> systems (CMakeLists.txt CPU_<system>)
 DOCS = ("docs/", "dist/", ".github/release-notes.md", ".github/workflows/release.yml", "tools/make_release.py")
 
 
@@ -24,6 +24,8 @@ def systems_for(files):
         if f.endswith(".md") or f.startswith(DOCS) or f in ("LICENSE", ".gitignore"):
             continue
         own = [s for s in SYSTEMS if f.startswith(("systems/%s/" % s, "tests/%s/" % s))]
+        if f.startswith("systems/atari2600/runtime/"):
+            own.append("atari7800")
         parts = f.split("/")
         if parts[0] == "cpu" and len(parts) > 2:
             own = CPUS.get(parts[1], [])  # an unknown CPU: [] below selects every system

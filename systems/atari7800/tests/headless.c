@@ -51,13 +51,23 @@ int main(int argc, char **argv) {
         uint32_t declared = ((uint32_t)image[49] << 24) | ((uint32_t)image[50] << 16) |
                             ((uint32_t)image[51] << 8) | image[52];
         unsigned mapper = ((unsigned)image[53] << 8) | image[54];
-        if (declared != size - 128 || (mapper & ~2u)) {
+        int unsupported;
+        if (image[0] >= 4) {
+            /* V4 mapper and expansion fields take precedence over the legacy field. */
+            mapper = image[64];
+            unsupported = mapper > 1 || image[65] || image[66] || image[67] ||
+                          image[68] || image[69];
+            type = mapper == 1 ? A78_SUPERGAME : A78_LINEAR;
+        } else {
+            unsupported = (mapper & ~2u) != 0;
+            type = mapper & 2 ? A78_SUPERGAME : A78_LINEAR;
+        }
+        if (declared != size - 128 || unsupported) {
             fprintf(stderr, "unsupported A78 cartridge header\n");
             return 1;
         }
         rom += 128;
         size -= 128;
-        type = mapper & 2 ? A78_SUPERGAME : A78_LINEAR;
         pal = image[57] & 1;
     }
     size_t bios_size = bios_path ? load(bios_path, bios, sizeof bios) : 0;
