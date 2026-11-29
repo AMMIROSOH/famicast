@@ -1,6 +1,6 @@
 /* Neo Geo adapter for the shared SDL frontend: a MAME set ZIP with
  * neogeo.zip (and any parent) beside it, MAME's default BIOS. The backup RAM
- * is kept in SET.nv beside the set. */
+ * is kept in SET.nv beside the set, F2/F4 save states in SET.state. */
 #include "machine.h"
 #include "system.h"
 
@@ -111,14 +111,8 @@ static const char *halted(char *text, size_t size)
 }
 
 static int setting(const char *key, const char *value) { (void)key; (void)value; return 0; }
-/* shortcut: no save states until P8 */
-static int save(const char *path) { (void)path; return -1; }
-static int load(const char *path, char *error, size_t size)
-{
-    (void)path;
-    snprintf(error, size, "Neo Geo save states are not done yet");
-    return -1;
-}
+static int save(const char *path) { return neogeo_state_save(&machine, path); }
+static int load(const char *path, char *error, size_t size) { return neogeo_state_load(&machine, path, error, size); }
 static const char *key(int code, char *text, size_t size) { (void)code; (void)text; (void)size; return NULL; }
 
 extern const SystemDetector neogeo_detector;
