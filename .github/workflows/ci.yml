@@ -27,7 +27,7 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           python3 tools/ci_systems.py "$BASE" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
-          python3 -m unittest tests.test_ci_systems
+          python3 -m unittest tests.test_ci_systems tests.test_build_contract
 
   data:
     needs: changes
@@ -153,7 +153,7 @@ jobs:
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VSDIR=%%i
           call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=cl -DWERROR=ON -DTESTS=ON -DCPS2_HEADLESS=ON "-DSYSTEMS=${{ needs.changes.outputs.cmake }}" || exit /b 1
+          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=cl -DWERROR=ON -DTESTS=ON "-DSYSTEMS=${{ needs.changes.outputs.cmake }};cps2" || exit /b 1
           cmake --build build
       - name: Test system detection
         env:
