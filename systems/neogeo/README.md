@@ -79,6 +79,12 @@ default `SYSTEMS` list or the release yet.
   set, and F4 loads it. A state belongs to its set and to the build that wrote it.
   A state from another set or build, or a damaged file, is refused, and the game
   keeps running. For `kof10th`, the fix layer it writes as it runs is kept too.
+- **P9, the build contract (done)**: `-DROMS=SET.zip` builds `NAME`, the
+  recompiled window, and `NAME_headless`, like the other systems. With `EMBED_ROM`
+  (the default) the window holds the set as it was loaded, BIOS included, and runs
+  without the ZIP. Its saves then go beside the program. On quitting, the window
+  writes the code the interpreter ran to `NAME.misses`, and the next build
+  recompiles that code too. Neo Geo adds no build options of its own.
 ## Loading a set
 
 The shared loader (`core/romset.c`, also used by CPS-2) reads `SET.zip`, then
@@ -123,20 +129,22 @@ key) resets the 68000 as the board's reset button does.
 ### Recompiling and lockstep
 
 ```powershell
-cmake -S . -B build/neogeo -DFRONTEND=OFF -DSYSTEMS=neogeo -DROMS='<ROM-FOLDER>/mslug.zip'
-cmake --build build/neogeo --target mslug_headless
+cmake -S . -B build/neogeo -DSYSTEMS=neogeo -DROMS='<ROM-FOLDER>/mslug.zip'
+cmake --build build/neogeo --target mslug mslug_headless
+build/neogeo/mslug                                              # the window, set built in
 $env:NEOGEO_COIN = 1200
 build/neogeo/mslug_headless '<ROM-FOLDER>' mslug 3000 --diff
 ```
 
-A set ZIP in `ROMS` is recognized by its MAME name when `SYSTEMS` includes
-`neogeo`. The BIOS and any parent ZIP must be in the same folder. `AUTO_HINTS`
-first runs the set in the interpreter for `AUTO_HINTS_FRAMES`, with a coin at frame
-1200. It records each address it ran (`NEOGEO_EXECUTED`), and the recompiler starts
-from those addresses as well as from the vectors. `--diff` runs an interpreter-only
-machine alongside and compares the two machines after every frame. It prints how
-many clocks ran in generated code. Keep the code images, traces and generated C
-local.
+A ZIP in `ROMS` is recognized by its chips, as `retrocast` does. The BIOS and any
+parent ZIP must be in the same folder. `AUTO_HINTS` first runs the set in the
+interpreter for `AUTO_HINTS_FRAMES`, with a coin at frame 1200. It records each
+address it ran (`NEOGEO_EXECUTED`). The recompiler starts from those addresses, the
+vectors, and the `NAME.misses` the window saved. `EMBED_ROM` writes the loaded set
+as C (`NEOGEO_EMBED_OUTPUT`). With it off, run the window with the set's ZIP.
+`--diff` runs an interpreter-only machine alongside and compares the two machines
+after every frame. It prints how many clocks ran in generated code. Keep the code
+images, traces, embedded sets and generated C local.
 
 `neogeo_machine_test` runs a hand-assembled BIOS without ROMs. `ym2610_test`
 plays a fixed register program over synthetic ADPCM data and checks its pinned

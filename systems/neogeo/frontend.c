@@ -1,8 +1,13 @@
 /* Neo Geo adapter for the shared SDL frontend: a MAME set ZIP with
  * neogeo.zip (and any parent) beside it, MAME's default BIOS. The backup RAM
- * is kept in SET.nv beside the set, F2/F4 save states in SET.state. */
+ * is kept in SET.nv beside the set, F2/F4 save states in SET.state. A
+ * recompiled game's program may hold its set (EMBED_ROM): then the saves go
+ * beside the program, and NAME.misses gets the code the interpreter ran. */
 #include "machine.h"
 #include "system.h"
+#ifdef NEOGEO_HAS_RECOMP
+#include "m68k_misses.h"
+#endif
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -20,6 +25,19 @@ static void close_game(void)
         return;
     if (!SDL_SaveFile(nv_path, machine.sram, sizeof(machine.sram)))
         SDL_Log("%s: %s", nv_path, SDL_GetError());
+#ifdef NEOGEO_HAS_RECOMP
+    if (machine.executed) {  /* the code the interpreter ran, for the next build */
+        char path[1024];
+        uint32_t words = machine.code_size / 2;
+        for (uint32_t i = 0; i < words; ++i)
+            machine.executed[i] = machine.executed[2 * i];
+        SDL_snprintf(path, sizeof path, "%s%s.misses", SDL_GetBasePath(), APP_NAME);
+        if (m68k_misses_save(path, machine.executed, words))
+            SDL_Log("%s: cannot write", path);
+        free(machine.executed);
+        machine.executed = NULL;
+    }
+#endif
     rom_unload(&rom);
     loaded = 0;
 }
@@ -27,28 +45,51 @@ static void close_game(void)
 static int open_game(const char *path, const Settings *settings, SysInfo *info, char *error, size_t error_size)
 {
     (void)settings;
-    if (!path)
-        return snprintf(error, error_size, "usage: retrocast SET.zip"), 2;
-    const char *base = path;
-    for (const char *p = path; *p; ++p)
-        if (*p == '/' || *p == '\\')
-            base = p + 1;
-    size_t length = strlen(base);
     char id[32], folder[1024];
-    if (length <= 4 || length - 4 >= sizeof(id) || SDL_strcasecmp(base + length - 4, ".zip"))
-        return snprintf(error, error_size, "Expected a named Neo Geo MAME set ZIP"), 1;
-    memcpy(id, base, length - 4);
-    id[length - 4] = 0;
+    int embedded = 0;
+#ifdef NEOGEO_EMBEDDED
+    if (!path) {  /* the set built in; its saves go beside the program */
+        snprintf(id, sizeof id, "%s", neogeo_embedded.id);
+        snprintf(folder, sizeof folder, "%s", SDL_GetBasePath());
+        embedded = 1;
+    }
+#endif
+    if (!path && !embedded)
+        return snprintf(error, error_size, "usage: retrocast SET.zip"), 2;
+    if (!embedded) {
+        const char *base = path;
+        for (const char *p = path; *p; ++p)
+            if (*p == '/' || *p == '\\')
+                base = p + 1;
+        size_t length = strlen(base);
+        if (length <= 4 || length - 4 >= sizeof(id) || SDL_strcasecmp(base + length - 4, ".zip"))
+            return snprintf(error, error_size, "Expected a named Neo Geo MAME set ZIP"), 1;
+        memcpy(id, base, length - 4);
+        id[length - 4] = 0;
+        snprintf(folder, sizeof folder, "%.*s", base > path ? (int)(base - path) : 1, base > path ? path : ".");
+    }
     const RomGame *game = rom_find(neogeo_games, neogeo_game_count, id);
     if (!game)
         return snprintf(error, error_size, "Unknown Neo Geo MAME set: %s", id), 1;
-    snprintf(folder, sizeof folder, "%.*s", base > path ? (int)(base - path) : 1, base > path ? path : ".");
-    if (rom_open(neogeo_games, neogeo_game_count, game, 0, folder, &rom, error, error_size))
+#ifdef NEOGEO_EMBEDDED
+    if (embedded && neogeo_open_embedded(&neogeo_embedded, &rom))
+        return snprintf(error, error_size, "out of memory"), 1;
+#endif
+    if (!embedded && rom_open(neogeo_games, neogeo_game_count, game, 0, folder, &rom, error, error_size))
         return 1;
     if (neogeo_machine_init(&machine, &rom)) {
         rom_unload(&rom);
         return snprintf(error, error_size, "%s: could not start the machine. Check neogeo.zip.", id), 1;
     }
+#ifdef NEOGEO_HAS_RECOMP
+    extern const NeoRecomp neogeo_recomp_program;
+    if (!neogeo_machine_set_recomp(&machine, &neogeo_recomp_program)) {
+        rom_unload(&rom);
+        return snprintf(error, error_size, "%s: this program was built for another set", id), 1;
+    }
+    if (settings->record_misses && !(machine.executed = calloc(machine.code_size + 1, 1)))
+        SDL_Log("No memory to record the code the interpreter runs");
+#endif
     loaded = 1;
     snprintf(nv_path, sizeof nv_path, "%s/%s.nv", folder, id);
     snprintf(info->state_path, sizeof info->state_path, "%s/%s.state", folder, id);
