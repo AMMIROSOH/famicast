@@ -72,6 +72,7 @@ typedef struct {
     size_t program_size, bios_size, audio_bios_size, audio_size, fix_size, fix_bios_size, sprite_size;
     uint8_t aes;                /* the AES console: no fix-layer BIOS (its sets have none) */
     uint8_t card_inserted;      /* the AES's memory card (the caller fills card) */
+    uint8_t ctrl_sel;           /* the AES's controller select outputs: P1 bits 0-2, P2 bits 3-5 */
     uint8_t card[NEOGEO_CARD_SIZE];
     uint32_t sprite_mask;       /* pixel addresses wrap at the sprite ROM's size rounded up to a power of 2 */
 
