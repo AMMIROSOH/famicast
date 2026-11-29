@@ -129,8 +129,16 @@ In the window (`retrocast '<ROM-FOLDER>/mslug.zip'`), the controls are the CPS-2
 layout. Z, X, S and A are the A, B, C and D buttons, Enter is Start, and Right
 Shift inserts a coin. Gamepads use the same layout. To use another BIOS, set
 `bios = unibios40` (a wrong name shows the set's options) in `neogeo.ini` beside
-`retrocast`. `default` is MAME's (`euro`). The Universe BIOS can switch to AES mode
-from its own setup menu (hold A+B+C while it starts). Real AES mode is issue #117. Reset (the frontend's reset
+`retrocast`. `default` is MAME's (`euro`).
+
+`mode = aes` in `neogeo.ini` runs the set on the AES home console (#117) instead.
+It needs `aes.zip` beside the set and not `neogeo.zip`. `bios` is then an AES
+option (`asia`, `japan`, `unibios40`, ...). The AES reports itself as one on the
+system port, uses the cartridge's own fix layer and Z80 program (it has no BIOS
+for either), and has no coin slots, calendar, backup RAM or watchdog. So there is
+no `SET.nv`, and its save states are `SET.aes.state`. There's no memory card yet,
+so AES games cannot save (#117 P2). `neogeo_headless` takes `NEOGEO_MODE=aes`,
+with an AES option as its BIOS argument. Reset (the frontend's reset
 key) resets the 68000 as the board's reset button does.
 
 ### Recompiling and lockstep

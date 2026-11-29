@@ -172,7 +172,7 @@ static void draw_sprites(NeoMachine *s, unsigned line, uint16_t *pixels)
 
 static void draw_fix(NeoMachine *s, unsigned line, uint16_t *pixels)
 {
-    int cart = s->latch >> 5 & 1;
+    int cart = s->aes || s->latch >> 5 & 1;  /* the AES has no fix-layer BIOS */
     const uint8_t *gfx = cart ? s->fix : s->fix_bios;
     size_t size = cart ? s->fix_size : s->fix_bios_size;
     if (!gfx || !size)
