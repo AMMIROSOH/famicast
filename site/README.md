@@ -1,7 +1,8 @@
 # The website
 
 `https://viper-bit.github.io/retrocast/`, built by `.github/workflows/pages.yml`
-on a push to `main` that touches `site/`, on a published release, and by hand.
+on a published release and by hand, so it describes what can be downloaded.
+A change to `site/` reaches the site with the next release, or run the workflow.
 
 - `index.html`, `system.html`, `style.css`, `app.js`: the templates and their
   styles and scripts; `systems.json`: the systems, in order.
@@ -16,6 +17,7 @@ on a push to `main` that touches `site/`, on a published release, and by hand.
 
     python tools/site_data.py cps1 "D:/roms/CAPCOM - Play System I"
     python tools/site_data.py cps2 "<ROM-FOLDER>"
+    python tools/site_data.py neogeo "<ROM-FOLDER>"
     python tools/site_data.py mastersystem "D:/roms/Sega - Master System - Mark III" --upload
 
 It runs every game in the system's headless program (`build/`), writes

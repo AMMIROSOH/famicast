@@ -172,7 +172,7 @@ if(WERROR)
 endif()
 
 # The systems to build (CI builds the ones a change touches).
-set(SYSTEMS "nes;gb;genesis;atari2600;mastersystem;cps1;cps2" CACHE STRING "Systems to build (semicolon-separated): nes, gb, genesis, atari2600, mastersystem (with the Game Gear), cps1, cps2, neogeo (not in the default list yet)")
+set(SYSTEMS "nes;gb;genesis;atari2600;mastersystem;cps1;cps2;neogeo" CACHE STRING "Systems to build (semicolon-separated): nes, gb, genesis, atari2600, mastersystem (with the Game Gear), cps1, cps2, neogeo")
 # The CPUs they use (cpu/): added once each, before the systems.
 set(CPU_nes 6502)
 set(CPU_gb sm83)

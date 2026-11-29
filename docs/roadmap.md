@@ -14,8 +14,9 @@ test; it is "done" only when that test passes in CI.
 | Master System / Mark III | [S1-S3](../systems/mastersystem/docs/roadmap.md) | done (public test ROMs open) |
 | Game Gear | a mode of the Master System ([S4](../systems/mastersystem/docs/roadmap.md)) | done (stereo open) |
 | Capcom Play System I | [P1-P8](../systems/cps1/docs/roadmap.md) | P1-P6 done (zips; the machine, picture and sound; `retrocast`; 210 sets; recompiled) |
-| Capcom Play System II | [P1–P6](https://github.com/Viper-Bit/retrocast/issues/67) | P1–P6 done, with SDL gameplay, save states, 323 sets showing boot progress, and 68000 recompilation. |
-| Next systems | [Systems roadmap](https://github.com/Viper-Bit/retrocast/issues/76) | Neo Geo next |
+| Capcom Play System II | [P1–P6](https://github.com/Viper-Bit/retrocast/issues/67) | P1–P6 done, with SDL gameplay, save states, 323 game sets showing boot progress, and 68000 recompilation. |
+| Neo Geo MVS | [P1–P10](https://github.com/Viper-Bit/retrocast/issues/68) | P1–P10 done: the window, save states, 278 of 282 game sets booting, the protected cartridges and 68000 recompilation. |
+| Next systems | [Systems roadmap](https://github.com/Viper-Bit/retrocast/issues/76) | PC Engine next |
 
 A new system follows the same steps: CPU templates and interpreter
 against independent tests, the system and its test ROMs, the window
@@ -32,7 +33,7 @@ with that CPU (the list: [cpu/README.md](../cpu/README.md)).
   headless programs stay one per system: SDL-free, and the tests and CI
   run them.
 - **One recompiler** (`retrocast-recomp` in place of `nesrecomp`,
-  `gbrecomp`, `mdrecomp`, `atari2600recomp`, `smsrecomp`, `cps1recomp`, `cps2_recompile`): open. The existing tools
+  `gbrecomp`, `mdrecomp`, `atari2600recomp`, `smsrecomp`, `cps1recomp`, `cps2_recompile`, `neogeo_recompile`): open. The existing tools
   share names (`fnv1a`, `explore`, `emit_program`, `Region`, ...) and the
   6502's templates are unprefixed (`Op`, `OPS`, `body`): each recompiler
   needs its names made static or prefixed, then one `main` picks the
