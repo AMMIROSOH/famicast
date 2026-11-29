@@ -1,12 +1,26 @@
 /* neogeo_headless FOLDER SET FRAMES [BIOS]: run a set from power-on and
  * print the final 68000 PC and frame CRC. NEOGEO_FRAME=PATH writes the last
  * frame as a PPM; with NEOGEO_EVERY=N, every Nth frame as PATH.NNNNN.ppm.
- * NEOGEO_COIN=FRAME inserts a coin and presses start a second later. */
+ * NEOGEO_COIN=FRAME inserts a coin and presses start a second later.
+ * NEOGEO_PCM=PATH writes the sound as raw signed 16-bit little-endian stereo
+ * at 8 MHz / 144 (55,555.6 Hz). NEOGEO_YMLOG=PATH writes every YM2610 port
+ * write as 10 bytes: the samples made before it (64-bit little-endian), the
+ * port and the value. */
 #include "machine.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static void trace_ym(void *context, uint64_t sample, unsigned port, uint8_t value)
+{
+    uint8_t record[10];
+    for (int i = 0; i < 8; ++i)
+        record[i] = (uint8_t)(sample >> (8 * i));
+    record[8] = (uint8_t)port;
+    record[9] = value;
+    fwrite(record, sizeof record, 1, context);
+}
 
 static int write_ppm(const char *path, const uint32_t *rgb)
 {
@@ -55,12 +69,30 @@ int main(int argc, char **argv)
     const char *path = getenv("NEOGEO_FRAME"), *every = getenv("NEOGEO_EVERY"), *coin = getenv("NEOGEO_COIN");
     unsigned interval = every ? (unsigned)strtoul(every, NULL, 10) : 0;
     unsigned coin_at = coin ? (unsigned)strtoul(coin, NULL, 10) : 0;
+    const char *pcm_path = getenv("NEOGEO_PCM");
+    FILE *pcm = pcm_path ? fopen(pcm_path, "wb") : NULL;
+    if (pcm_path && !pcm) {
+        perror(pcm_path);
+        return 1;
+    }
+    const char *log_path = getenv("NEOGEO_YMLOG");
+    FILE *ym_log = log_path ? fopen(log_path, "wb") : NULL;
+    if (ym_log) {
+        machine->ym_trace = trace_ym;
+        machine->ym_trace_context = ym_log;
+    }
     for (unsigned f = 1; f <= frames && !machine->cpu.halted; ++f) {
         if (coin_at) {
             machine->coins = (uint8_t)(f >= coin_at && f < coin_at + 6 ? 0x1e : 0x1f);
             machine->system = (uint8_t)(f >= coin_at + 60 && f < coin_at + 66 ? 0x0e : 0x0f);
         }
         neogeo_machine_frame(machine);
+        int16_t sound[2 * NEOGEO_AUDIO_MAX];
+        unsigned n = neogeo_take_audio(machine, sound, NEOGEO_AUDIO_MAX);
+        for (unsigned i = 0; pcm && i < 2 * n; ++i) {
+            uint8_t le[2] = {(uint8_t)sound[i], (uint8_t)((uint16_t)sound[i] >> 8)};
+            fwrite(le, 2, 1, pcm);
+        }
         if (path && interval && f % interval == 0) {
             char name[1024];
             snprintf(name, sizeof name, "%s.%05u.ppm", path, f);
@@ -72,6 +104,10 @@ int main(int argc, char **argv)
            (unsigned)zip_crc32((const uint8_t *)machine->frame, sizeof(machine->frame)),
            machine->cpu.halted ? ", 68000 halted" : "");
     int failed = path && write_ppm(path, machine->frame);
+    if (pcm)
+        failed |= fclose(pcm) != 0;
+    if (ym_log)
+        failed |= fclose(ym_log) != 0;
     free(machine);
     rom_unload(&rom);
     return failed;

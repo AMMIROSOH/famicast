@@ -61,8 +61,9 @@ jobs:
       - name: Build and check the Neo Geo machine
         run: |
           cmake -S . -B "$RUNNER_TEMP/neogeo-build" -DFRONTEND=OFF -DSYSTEMS=neogeo -DTESTS=ON -DWERROR=ON
-          cmake --build "$RUNNER_TEMP/neogeo-build" --target neogeo_headless neogeo_machine_test --parallel 2
+          cmake --build "$RUNNER_TEMP/neogeo-build" --target neogeo_headless neogeo_machine_test ym2610_test --parallel 2
           "$RUNNER_TEMP/neogeo-build/neogeo_machine_test"
+          "$RUNNER_TEMP/neogeo-build/ym2610_test"
       - name: Build and check the CPS-2 machine
         run: |
           cmake -S . -B "$RUNNER_TEMP/cps2-build" -DFRONTEND=OFF -DSYSTEMS=cps2 -DTESTS=ON -DWERROR=ON

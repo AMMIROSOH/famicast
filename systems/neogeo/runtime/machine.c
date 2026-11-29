@@ -126,50 +126,29 @@ static void rtc_write(NeoMachine *s, uint8_t v)
 
 /* ---- the Z80 and the YM2610's timers ---- */
 
-static uint64_t ym_period(const NeoYm *y, int timer)
+/* YM2610 samples up to the Z80's time. */
+static void ym_catch_up(NeoMachine *s)
 {
-    /* one tick per 144 YM clocks (72 T-states); timer B counts 16 of them */
-    return timer ? (256u - y->regs[0x26]) * 16u * 72u
-                 : (1024u - ((unsigned)y->regs[0x24] << 2 | (y->regs[0x25] & 3))) * 72u;
-}
-
-static void ym_timers(NeoMachine *s)
-{
-    NeoYm *y = &s->ym;
-    uint64_t now = s->audio.tstates;
-    for (int t = 0; t < 2; ++t) {
-        uint64_t *due = t ? &y->b_due : &y->a_due;
-        while (*due && now >= *due) {
-            if (y->regs[0x27] >> (2 + t) & 1)
-                y->flags |= (uint8_t)(1 << t);
-            *due += ym_period(y, t);
+    while (s->sample_due <= s->audio.tstates) {
+        int16_t out[2];
+        ym2610_sample(&s->ym, out);
+        if (s->sample_count < NEOGEO_AUDIO_MAX) {
+            s->samples[2 * s->sample_count] = out[0];
+            s->samples[2 * s->sample_count + 1] = out[1];
+            ++s->sample_count;
         }
+        s->sample_due += YM2610_SAMPLE_TSTATES;
+        ++s->samples_made;
     }
 }
 
-static void ym_write(NeoMachine *s, unsigned port, uint8_t v)
+unsigned neogeo_take_audio(NeoMachine *s, int16_t *out, unsigned max)
 {
-    NeoYm *y = &s->ym;
-    if (!(port & 1)) {
-        y->address[port >> 1] = v;
-        return;
-    }
-    if (port >> 1 || y->address[0] >= 0x30)
-        return;  /* FM, SSG and ADPCM registers: P3 */
-    ym_timers(s);
-    unsigned reg = y->address[0];
-    uint8_t old = y->regs[0x27];
-    y->regs[reg] = v;
-    if (reg != 0x27)
-        return;
-    for (int t = 0; t < 2; ++t) {
-        uint64_t *due = t ? &y->b_due : &y->a_due;
-        if (!(v >> t & 1))
-            *due = 0;
-        else if (!(old >> t & 1))
-            *due = s->audio.tstates + ym_period(y, t);
-    }
-    y->flags &= (uint8_t)~(v >> 4 & 3);
+    unsigned n = s->sample_count < max ? s->sample_count : max;
+    memcpy(out, s->samples, n * 2 * sizeof(*out));
+    memmove(s->samples, s->samples + 2 * n, (s->sample_count - n) * 2 * sizeof(*out));
+    s->sample_count -= n;
+    return n;
 }
 
 static void update_nmi(NeoMachine *s)
@@ -185,8 +164,8 @@ static void audio_run(NeoMachine *s)
     Z80 *z = &s->audio;
     uint64_t until = s->cpu.cycles / 3;
     while (z->tstates < until) {
-        ym_timers(s);
-        if (s->ym.flags & (s->ym.regs[0x27] >> 2 & 3) && z80_interrupt(z))
+        ym_catch_up(s);
+        if (ym2610_irq(&s->ym) && z80_interrupt(z))
             continue;
         z80_step(z);
     }
@@ -233,11 +212,9 @@ uint8_t z80_in(Z80 *z, uint16_t port)
         s->command_pending = 0;
         update_nmi(s);
         return s->sound_command;
-    case 0x04:
-        ym_timers(s);
-        return s->ym.flags;
-    case 0x05: case 0x06: case 0x07:
-        return 0;
+    case 0x04: case 0x05: case 0x06: case 0x07:
+        ym_catch_up(s);
+        return ym2610_read(&s->ym, port & 3);
     }
     if ((port & 0x0f) >= 0x08 && (port & 0x0f) <= 0x0b) {
         audio_bank(s, port & 3, port >> 8);
@@ -254,7 +231,10 @@ void z80_out(Z80 *z, uint16_t port, uint8_t v)
         s->sound_command = 0;
         return;
     case 0x04: case 0x05: case 0x06: case 0x07:
-        ym_write(s, port & 3, v);
+        ym_catch_up(s);
+        if (s->ym_trace)
+            s->ym_trace(s->ym_trace_context, s->samples_made, port & 3, v);
+        ym2610_write(&s->ym, port & 3, v);
         return;
     case 0x08: case 0x18:
         s->nmi_enabled = !(port & 0x10);
@@ -441,6 +421,7 @@ void neogeo_machine_reset(NeoMachine *s)
         audio_bank(s, w, banks[w]);
     s->watchdog_due = s->cpu.cycles + WATCHDOG_CLOCKS;
     update_ipl(s);
+    ym2610_reset(&s->ym, s->ym.rom_a, s->ym.rom_a_size, s->ym.rom_b, s->ym.rom_b_size);
     uint64_t tstates = s->audio.tstates;
     z80_reset(&s->audio);
     s->audio.tstates = tstates;
@@ -464,6 +445,11 @@ int neogeo_machine_init(NeoMachine *s, const RomSet *rom)
     s->zoom = rom_region(rom, "spritegen:zoomy", &zoom_size);
     if (!s->bios || s->bios_size < 0x20000 || !s->zoom || zoom_size < 0x10000)
         return -1;
+    size_t a_size, b_size;
+    const uint8_t *a = region(rom, "ymsnd:adpcma", &a_size), *b = region(rom, "ymsnd:adpcmb", &b_size);
+    if (!b)  /* without its own ADPCM-B ROM a set reads the ADPCM-A one */
+        b = a, b_size = a_size;
+    ym2610_reset(&s->ym, a, a_size, b, b_size);
     for (unsigned i = 0; i < 0x2000; ++i)
         neogeo_palette_write(s, i, 0);
     s->p1 = s->p2 = 0xff;

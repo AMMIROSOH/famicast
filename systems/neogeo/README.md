@@ -20,14 +20,23 @@ default `SYSTEMS` list or the release yet.
     chaining, flips and auto animation, then the fix layer from the BIOS or the
     cartridge. The palette has two banks, shadow, and MAME's resistor levels.
   - **Board**: the Z80 command and reply latches with the NMI gate, the YM2610's
-    timers and status (its sound is P3), the uPD4990A calendar, and the MVS inputs.
+    timers and status, the uPD4990A calendar, and the MVS inputs.
   - **Result**: 184 of the 186 plain cartridges (MAME's `neobase`) reach their
     title and attract screens, and a coin and Start begin a game. The two others
     are `ssideki3`, which runs but only drew a black frame at the sampled time, and
     `mvstemp`, which MAME also marks as not working. Protected and encrypted
     boards show the BIOS crosshatch until P4.
-- **P3–P6**: the YM2610, the encrypted and protected sets, the boot test, and the
-  recompiler. Not started.
+- **P3, the YM2610 (done)**: stereo at 8 MHz / 144 (55,555.6 Hz), mixed as MAME
+  mixes the Neo Geo.
+  - **FM**: four channels on the OPN core shared with the Genesis (`core/audio/opn.c`).
+  - **SSG**: three tone channels, noise and the envelope, clocked in ymfm's order.
+  - **ADPCM**: six ADPCM-A channels and the ADPCM-B channel with its nibble
+    buffer, repeat and limit, with both end-of-sample flags.
+  - **Checked against MAME**: register writes replayed through MAME 0.289's ymfm.
+    ADPCM-A, ADPCM-B and the SSG match it sample for sample. FM matches closely,
+    but not bit for bit (see the verification log).
+- **P4–P6**: the encrypted and protected sets, the boot test, and the recompiler.
+  Not started.
 
 ## Loading a set
 
@@ -58,8 +67,14 @@ build/neogeo/neogeo_headless '<ROM-FOLDER>' mslug 1200   # 20 emulated seconds
 The runner prints the final 68000 PC and frame CRC. Set `NEOGEO_FRAME` to a PPM
 path for the last frame. Add `NEOGEO_EVERY=N` to also write every Nth frame as
 `PATH.NNNNN.ppm`. `NEOGEO_COIN=F` inserts a coin at frame F and presses Start one
-second later. An optional fourth argument names a BIOS option. There is no
-window build yet. `neogeo_machine_test` runs a hand-assembled BIOS without ROMs.
+second later. `NEOGEO_PCM` writes the sound as raw signed 16-bit little-endian
+stereo at 55,555.6 Hz. `NEOGEO_YMLOG` records every YM2610 port write, with the
+sample it came before, for replaying through another implementation. An optional
+fourth argument names a BIOS option. There is no window build yet.
+
+`neogeo_machine_test` runs a hand-assembled BIOS without ROMs. `ym2610_test`
+plays a fixed register program over synthetic ADPCM data and checks its pinned
+hash.
 
 ## Auditing a folder
 

@@ -163,8 +163,10 @@ corrects this list where they disagree.
   recording from a console: none at hand.
 - Not modelled: SSG-EG, CSM, the busy flag, the DAC's ladder effect and
   9-bit steps, the console's low-pass filter, the 68000's wait on Z80
-  window accesses; LFO PM is a smooth scale, not the chip's table; the
-  PSG's level against the FM is an estimate.
+  window accesses; the PSG's level against the FM is an estimate. LFO PM
+  follows the chip's table, and AM holds its deepest level while the LFO
+  is off, as ymfm and Nuked-OPN2 have it (moved with the FM channels to
+  `core/audio/opn.c` for the Neo Geo's YM2610).
 
 ## D5 · Recompiler
 - [x] 68000 code from the cartridge recompiled (`systems/genesis/recomp/main.c`,

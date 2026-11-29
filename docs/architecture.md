@@ -166,8 +166,9 @@ that are its own. The frontend does the rest.
 - **Shared sound chips** (`core/audio/`): a chip lives in its system's
   folder while one system uses it, and moves here when a second needs it.
   Now: the FM operator of the Yamaha OPN / OPM chips (`fm.c`), under the
-  Genesis' YM2612 and the CPS-1's YM2151; the Q-Sound chip (`qsound.c`),
-  shared by CPS-1 and CPS-2.
+  Genesis' YM2612 and the CPS-1's YM2151; the OPN's six FM channels, LFO
+  and timers (`opn.c`), shared by the YM2612 and the Neo Geo's YM2610; the
+  Q-Sound chip (`qsound.c`), shared by CPS-1 and CPS-2.
 - **Shared chips that are not sound** (`core/devices/`), by the same rule:
   the 93C46 serial EEPROM (`eeprom93c46.c`; the CPS-1's Q-Sound board and
   Pang! 3, and CPS-2).

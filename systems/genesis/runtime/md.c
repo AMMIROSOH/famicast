@@ -170,7 +170,7 @@ static void z80_reset_line(Md *m, int run) {
     if (!run) {
         z80_reset(&m->z80);
         snd_run(m, md_now(m));
-        ym_reset(&m->snd.ym);
+        opn_reset(&m->snd.ym);
     }
     m->z80_run = (uint8_t)run;
 }
