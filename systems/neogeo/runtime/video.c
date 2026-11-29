@@ -177,9 +177,28 @@ static void draw_fix(NeoMachine *s, unsigned line, uint16_t *pixels)
     if (!gfx || !size)
         return;
     static const unsigned offsets[4] = {0x10, 0x18, 0x00, 0x08};
+    /* Cartridges with more than 128 KiB of fix layer pick a bank per row (MAME's
+     * FIX_BANKTYPE_GAROU) or per row and column group (FIX_BANKTYPE_KOF2000). */
+    unsigned bank_type = cart && size > 0x20000 ? s->cart.fix_bank : 0, row = line >> 3;
+    int garou[34] = {0};
+    if (bank_type == 1) {
+        int bank = 0;
+        for (unsigned y = 0, k = 0; y < 32; k += 2) {
+            if (s->vram[0x7500 + k] == 0x0200 && (s->vram[0x7580 + k] & 0xff00) == 0xff00) {
+                bank = s->vram[0x7580 + k] & 3;
+                garou[y++] = bank;
+            }
+            garou[y++] = bank;
+        }
+    }
     for (unsigned x = 0; x < 40; ++x) {
         uint16_t entry = s->vram[0x7000 | (line >> 3) | x << 5];
-        uint32_t base = (uint32_t)(entry & 0x0fff) << 5 | (line & 7);
+        uint32_t code = entry & 0x0fff;
+        if (bank_type == 1)
+            code += 0x1000u * (unsigned)(garou[(row - 2) & 31] ^ 3);
+        else if (bank_type == 2)
+            code += 0x1000u * (((s->vram[0x7500 + ((row - 1) & 31) + 32 * (x / 6)] >> (5 - x % 6) * 2) & 3) ^ 3);
+        uint32_t base = code << 5 | (line & 7);
         unsigned pens = (entry >> 12) << 4;
         for (unsigned i = 0; i < 4; ++i) {
             uint8_t data = gfx[(base + offsets[i]) % size];

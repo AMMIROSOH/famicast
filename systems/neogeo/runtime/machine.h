@@ -8,6 +8,7 @@
 #include "m68k_cpu.h"
 #include "z80_cpu.h"
 #include "ym2610.h"
+#include "cart.h"
 
 enum {
     NEOGEO_LINE_CLOCKS = 768,                  /* 68000 clocks: 384 pixels at 6 MHz */
@@ -69,17 +70,23 @@ typedef struct {
     void (*ym_trace)(void *context, uint64_t sample, unsigned port, uint8_t value);
     void *ym_trace_context;
     NeoRtc rtc;
+    NeoCart cart;
     uint32_t frame[NEOGEO_WIDTH * NEOGEO_HEIGHT];
     unsigned frames;
 } NeoMachine;
 
-/* The set must outlive the machine. */
-int neogeo_machine_init(NeoMachine *machine, const RomSet *rom);
+/* The set must outlive the machine; its cartridge is decrypted in place, so
+ * give each loaded set to one machine once. */
+int neogeo_machine_init(NeoMachine *machine, RomSet *rom);
 void neogeo_machine_reset(NeoMachine *machine);
 /* Runs to the end of the current frame (the start of line 0). */
 void neogeo_machine_frame(NeoMachine *machine);
 /* Moves up to max stereo frames of sound (YM2610 samples, 8 MHz / 144) to out. */
 unsigned neogeo_take_audio(NeoMachine *machine, int16_t *out, unsigned max);
+
+/* cart.c: a protected cartridge's answer on the 68000 bus; 0 leaves the access to the board. */
+int neogeo_cart_read(NeoMachine *machine, uint32_t address, uint16_t *value);
+int neogeo_cart_write(NeoMachine *machine, uint32_t address, uint16_t value, unsigned strobe);
 
 /* video.c */
 void neogeo_palette_write(NeoMachine *machine, unsigned index, uint16_t value);
