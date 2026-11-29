@@ -17,7 +17,7 @@
 static const char SETTINGS[] =
     "# bios: a BIOS option of the set, as MAME names it (unibios40, japan, asia, ...),\n"
     "# or default for MAME's (euro). A recompiled game with its set built in keeps the\n"
-    "# BIOS it was built with.\n"
+    "# BIOS it was built with (with mode = aes, the AES's default, built in beside it).\n"
     "bios = default\n"
     "\n"
     "# mode: mvs = the arcade board, as MAME runs the sets; aes = the home console,\n"
@@ -89,7 +89,7 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
     const RomGame *game = rom_find(neogeo_games, neogeo_game_count, id);
     if (!game)
         return snprintf(error, error_size, "Unknown Neo Geo MAME set: %s", id), 1;
-    int aes = aes_mode && !embedded;  /* shortcut: a built-in set keeps the MVS until #117 P4 */
+    int aes = aes_mode;
     const RomGame *board = aes ? neogeo_aes_bios() : game;  /* whose BIOS options apply */
     unsigned bios = 0;
     for (unsigned i = 0; *bios_name && !embedded && i < board->bios_count; ++i)
@@ -103,13 +103,16 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
         return 1;
     }
 #ifdef NEOGEO_EMBEDDED
-    if (embedded && neogeo_open_embedded(&neogeo_embedded, &rom))
-        return snprintf(error, error_size, "out of memory"), 1;
+    if (embedded && neogeo_open_embedded_as(&neogeo_embedded, aes, &rom))
+        return snprintf(error, error_size, aes && !neogeo_embedded.aes_bios
+                        ? "mode = aes: this program was built without aes.zip beside the set" : "out of memory"), 1;
 #endif
     if (!embedded && neogeo_open(game, aes, bios, folder, &rom, error, error_size))
         return 1;
     if (neogeo_machine_init(&machine, &rom)) {
         rom_unload(&rom);
+        if (embedded && !aes)  /* built from a folder with aes.zip and no neogeo.zip */
+            return snprintf(error, error_size, "%s was built for the AES only: set mode = aes in neogeo.ini", id), 1;
         return snprintf(error, error_size, "%s: could not start the machine. Check %s.zip.", id, aes ? "aes" : "neogeo"), 1;
     }
 #ifdef NEOGEO_HAS_RECOMP
@@ -148,7 +151,10 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
     info->channels = 2;
     info->players = 2;
     snprintf(info->name, sizeof info->name, "%s", game->title);
-    snprintf(info->tag, sizeof info->tag, "%.15s", id);
+    if (aes)  /* the title: "Game (set - AES)" */
+        snprintf(info->tag, sizeof info->tag, "%.9s - AES", id);
+    else
+        snprintf(info->tag, sizeof info->tag, "%.15s", id);
     return 0;
 }
 

@@ -141,7 +141,13 @@ card, `aes.card` beside the sets: one 2 KiB card for every game, like a player's
 card. A new card is blank (unformatted), as one from MAME. `neogeo_headless` takes
 `NEOGEO_MODE=aes`, with an AES option as its BIOS argument. `NEOGEO_CARD=PATH`
 inserts a card: it's read from PATH if the file exists, and written back at the
-end. Without it no card is in, as in MAME. The [AES compatibility list](docs/compatibility-aes.md)
+end. Without it no card is in, as in MAME. A recompiled window with its set built in
+(`EMBED_ROM`) also carries the AES's default BIOS when `aes.zip` was beside the set
+at the build, so `mode = aes` works there too, with no ZIP. Its `aes.card` and
+states go beside the program. A folder with `aes.zip` and no `neogeo.zip` builds
+for the AES only: the build's run is an AES run, and the program then runs with
+`mode = aes` (in MVS mode it says so). In AES mode the window title ends in
+`(SET - AES)`. The [AES compatibility list](docs/compatibility-aes.md)
 compares every set with MAME's `aes` driver (`tools/neogeo_boot.py --aes`). Reset (the frontend's reset
 key) resets the 68000 as the board's reset button does.
 

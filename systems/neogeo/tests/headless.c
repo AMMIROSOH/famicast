@@ -93,41 +93,73 @@ static int write_file(const char *path, const uint8_t *data, size_t size)
     return fclose(file) || failed ? -1 : 0;
 }
 
-/* NEOGEO_EMBED_OUTPUT: the loaded set as C (NeoEmbedded), before it is decrypted */
-static int write_embedded(const char *path, const RomSet *rom)
+/* one array of NEOGEO_EMBED_CHUNK-byte rows, each a string literal */
+static void write_rows(FILE *file, const char *name, const uint8_t *data, size_t length)
+{
+    fprintf(file, "static const uint8_t %s[][NEOGEO_EMBED_CHUNK + 1] = {\n", name);
+    for (size_t i = 0; i < length; i += NEOGEO_EMBED_CHUNK) {
+        size_t size = length - i < NEOGEO_EMBED_CHUNK ? length - i : NEOGEO_EMBED_CHUNK;
+        char row[4 * NEOGEO_EMBED_CHUNK];
+        for (size_t j = 0; j < size; ++j) {
+            unsigned byte = data[i + j];
+            row[4 * j] = '\\';
+            row[4 * j + 1] = (char)('0' + (byte >> 6));
+            row[4 * j + 2] = (char)('0' + (byte >> 3 & 7));
+            row[4 * j + 3] = (char)('0' + (byte & 7));
+        }
+        fputc('"', file);
+        fwrite(row, 4, size, file);
+        fputs("\",\n", file);
+    }
+    fputs("};\n", file);
+}
+
+/* NEOGEO_EMBED_OUTPUT: the loaded set as C (NeoEmbedded), before it is
+ * decrypted, in the game's own region layout, and the AES's BIOS. From an MVS
+ * run, the AES's default BIOS when aes.zip is in the folder; from an AES run
+ * (no neogeo.zip at the build), the MVS BIOS regions are left empty. */
+static int write_embedded(const char *path, const RomSet *rom, const char *folder)
 {
     FILE *file = fopen(path, "wb");
     if (!file)
         return -1;
     fputs("#include \"machine.h\"\n", file);
-    const RomGame *game = rom->game;
-    for (size_t r = 0; r < game->count; ++r) {
-        if (!game->regions[r].size || !rom->regions[r])
-            continue;
-        fprintf(file, "static const uint8_t region%zu[][NEOGEO_EMBED_CHUNK + 1] = {\n", r);
-        for (size_t i = 0; i < game->regions[r].size; i += NEOGEO_EMBED_CHUNK) {
-            size_t size = game->regions[r].size - i < NEOGEO_EMBED_CHUNK ? game->regions[r].size - i : NEOGEO_EMBED_CHUNK;
-            char row[4 * NEOGEO_EMBED_CHUNK];
-            for (size_t j = 0; j < size; ++j) {
-                unsigned byte = rom->regions[r][i + j];
-                row[4 * j] = '\\';
-                row[4 * j + 1] = (char)('0' + (byte >> 6));
-                row[4 * j + 2] = (char)('0' + (byte >> 3 & 7));
-                row[4 * j + 3] = (char)('0' + (byte & 7));
-            }
-            fputc('"', file);
-            fwrite(row, 4, size, file);
-            fputs("\",\n", file);
-        }
-        fputs("};\n", file);
+    const RomGame *game = rom_find(neogeo_games, neogeo_game_count, rom->game->id);
+    size_t ignored;
+    int aes_run = !rom_region(rom, "fixedbios", &ignored);  /* the AES has no fix-layer BIOS */
+    const uint8_t *data[64] = {0};
+    for (size_t r = 0; r < game->count && r < 64; ++r) {
+        const char *tag = game->regions[r].tag;
+        int mvs_bios = !strcmp(tag, "mainbios") || !strcmp(tag, "audiobios") || !strcmp(tag, "fixedbios");
+        data[r] = aes_run && mvs_bios ? NULL : rom_region(rom, tag, &ignored);
+        char name[32];
+        snprintf(name, sizeof name, "region%zu", r);
+        if (game->regions[r].size && data[r])
+            write_rows(file, name, data[r], game->regions[r].size);
     }
     fputs("static const uint8_t *const regions[] = {\n", file);
     for (size_t r = 0; r < game->count; ++r)
-        if (game->regions[r].size && rom->regions[r])
+        if (game->regions[r].size && data[r])
             fprintf(file, "(const uint8_t *)&region%zu,\n", r);
         else
             fputs("NULL,\n", file);
-    fprintf(file, "};\nconst NeoEmbedded neogeo_embedded = {\"%s\", regions};\n", game->id);
+    fputs("};\n", file);
+    RomSet aes;
+    char error[256];
+    const RomGame *board = neogeo_aes_bios();
+    size_t size = 0;
+    const uint8_t *bios = NULL;
+    int opened = !aes_run && board && !rom_open(neogeo_games, neogeo_game_count, board, 0, folder, &aes, error, sizeof error);
+    if (aes_run)
+        bios = rom_region(rom, "mainbios", &size);
+    if (opened)
+        bios = rom_region(&aes, "mainbios", &size);
+    if (bios && size == NEOGEO_AES_BIOS_SIZE)
+        write_rows(file, "aes_bios", bios, size);
+    fprintf(file, "const NeoEmbedded neogeo_embedded = {\"%s\", regions, %s};\n", game->id,
+            bios && size == NEOGEO_AES_BIOS_SIZE ? "(const uint8_t *)aes_bios" : "NULL");
+    if (opened)
+        rom_unload(&aes);
     int failed = ferror(file);
     return fclose(file) || failed ? -1 : 0;
 }
@@ -180,11 +212,7 @@ int main(int argc, char **argv)
         return 1;
     }
     const char *embed_path = getenv("NEOGEO_EMBED_OUTPUT");
-    if (embed_path && aes) {  /* shortcut: the embedded set is MVS's region layout; AES builds come in #117 P4 */
-        fputs("NEOGEO_EMBED_OUTPUT: not in AES mode yet\n", stderr);
-        return 2;
-    }
-    if (embed_path && write_embedded(embed_path, &rom)) {
+    if (embed_path && write_embedded(embed_path, &rom, argv[1])) {
         perror(embed_path);
         return 1;
     }
