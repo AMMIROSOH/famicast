@@ -38,7 +38,7 @@ static void wr(uint8_t *p, uint32_t word, uint16_t v) { p[2 * word] = (uint8_t)(
 
 static uint8_t *scratch(Rom *r, size_t size)
 {
-    uint8_t *p = malloc(size);
+    uint8_t *p = calloc(1, size);  /* zeroed like MAME's vectors: some shuffles leave parts unwritten */
     if (!p)
         r->failed = 1;
     return p;
