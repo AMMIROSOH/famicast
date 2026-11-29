@@ -22,9 +22,10 @@ A change to `site/` reaches the site with the next release, or run the workflow.
 
 It runs every game in the system's headless program (`build/`), writes
 `site-images/data/<system>.json` and the thumbnails into `site-images/<system>/`
-(256 px WebP, about 8 KB, marked "© its owner"). `--upload` replaces
-`site-images.zip` on the release with everything in `site-images/`, so keep
-that folder whole. The upload redeploys the site; nothing to commit.
+(256 px WebP, about 8 KB, marked "© its owner"). `--upload` updates
+`site-images.zip` on the release: the systems with data in `site-images/` are
+replaced, and every other system is kept as it was, so the folder may hold just
+the system you refreshed. The upload redeploys the site; nothing to commit.
 
 ## Building it locally
 

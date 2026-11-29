@@ -4,9 +4,9 @@ python tools/site_data.py SYSTEM FOLDER... [--frames N] [--images DIR] [--upload
 
 Runs every game of FOLDER in SYSTEM's headless program, sorts it into boots /
 partial / not yet, writes DIR/data/SYSTEM.json and a 256-wide
-WebP title screen per game into DIR/SYSTEM/ (never committed). --upload zips
-DIR and replaces site-images.zip on the release "site-images", which the Pages
-workflow downloads. Needs Pillow; 7-Zip for .7z archives.
+WebP title screen per game into DIR/SYSTEM/ (never committed). --upload puts
+DIR's systems into site-images.zip on the release "site-images" (the other
+systems are kept from it), which the Pages workflow downloads. Needs Pillow; 7-Zip for .7z archives.
 """
 import argparse, concurrent.futures, datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 
@@ -326,17 +326,39 @@ def write_data(system, entries, images):
     print(f"{system}: {len(entries)} games, {n} -> {path}")
 
 
-def upload(images):
-    z = os.path.join(tempfile.gettempdir(), "site-images.zip")
-    with zipfile.ZipFile(z, "w", zipfile.ZIP_STORED) as zf:  # WebP is already compressed
+def merged_zip(images, current, out):
+    """Writes out: the systems with data in images (data/SYSTEM.json, SYSTEM/),
+    and every other system as it is in current (the release's zip, or None)."""
+    local = {f[:-5] for f in os.listdir(os.path.join(images, "data")) if f.endswith(".json")}
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as zf:  # WebP is already compressed
         for root, _, files in os.walk(images):
             for f in files:
-                if f.endswith((".webp", ".json")):
-                    p = os.path.join(root, f)
-                    zf.write(p, os.path.relpath(p, images).replace(os.sep, "/"))
+                p = os.path.join(root, f)
+                name = os.path.relpath(p, images).replace(os.sep, "/")
+                system = name[5:-5] if name.startswith("data/") else name.split("/")[0]
+                if f.endswith((".webp", ".json")) and system in local:
+                    zf.write(p, name)
+        if current:
+            with zipfile.ZipFile(current) as old:
+                for name in old.namelist():
+                    system = name[5:-5] if name.startswith("data/") else name.split("/")[0]
+                    if system not in local:
+                        zf.writestr(old.getinfo(name), old.read(name))
+    return sorted(local)
+
+
+def upload(images):
+    tmp = tempfile.mkdtemp()
+    current = None
+    if not subprocess.run(["gh", "release", "download", "site-images", "-p", "site-images.zip", "-D", tmp],
+                          capture_output=True).returncode:
+        current = os.path.join(tmp, "site-images.zip")
+    z = os.path.join(tmp, "out", "site-images.zip")
+    os.makedirs(os.path.dirname(z))
+    print("replacing", ", ".join(merged_zip(images, current, z)), "- other systems kept from the release")
     if subprocess.run(["gh", "release", "view", "site-images"], capture_output=True).returncode:
         subprocess.run(["gh", "release", "create", "site-images", "--latest=false", "--title", "Site images",
-                        "--notes", "Only the website's small title-screen pictures (no games). Replaced by tools/site_data.py --upload."],
+                        "--notes", "Only the website's small title-screen pictures (no games). Updated by tools/site_data.py --upload."],
                        check=True)
     subprocess.run(["gh", "release", "upload", "site-images", z, "--clobber"], check=True)
     print("uploaded", z)

@@ -1,4 +1,4 @@
-import os, sys, unittest
+import os, sys, tempfile, unittest, zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import site_data
@@ -21,6 +21,27 @@ class Classify(unittest.TestCase):
         self.assertEqual(c(1, "", ppm(50)), "no")
         self.assertEqual(c(1, "result: timeout\n", ppm(50)), "ok")  # gb_headless: a game, not a test ROM
         self.assertEqual(c(0, "", None), "no")
+
+
+class MergedZip(unittest.TestCase):
+    def test_keeps_the_other_systems(self):  # a folder with one system must not drop the rest
+        with tempfile.TemporaryDirectory() as d:
+            images = os.path.join(d, "images")
+            os.makedirs(os.path.join(images, "data"))
+            os.makedirs(os.path.join(images, "neogeo"))
+            for name, text in (("data/neogeo.json", "new"), ("neogeo/mslug.webp", "new")):
+                with open(os.path.join(images, name), "w") as f:
+                    f.write(text)
+            current = os.path.join(d, "current.zip")
+            with zipfile.ZipFile(current, "w") as z:
+                for name in ("data/cps2.json", "cps2/1944.webp", "data/neogeo.json", "neogeo/old.webp"):
+                    z.writestr(name, "old")
+            out = os.path.join(d, "out.zip")
+            self.assertEqual(site_data.merged_zip(images, current, out), ["neogeo"])
+            with zipfile.ZipFile(out) as z:
+                got = {n: z.read(n).decode() for n in z.namelist()}
+        self.assertEqual(got, {"data/neogeo.json": "new", "neogeo/mslug.webp": "new",
+                               "data/cps2.json": "old", "cps2/1944.webp": "old"})
 
 
 class Group(unittest.TestCase):
