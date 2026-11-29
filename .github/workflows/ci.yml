@@ -58,6 +58,11 @@ jobs:
           gcc -std=c11 -Wall -Wextra -Werror -Icore -Isystems/neogeo/runtime systems/neogeo/tests/rom_check.c systems/neogeo/runtime/games.c core/{zip,file,romset}.c -o "$RUNNER_TEMP/neogeo-rom-check"
           if "$RUNNER_TEMP/neogeo-rom-check" "$RUNNER_TEMP/empty-roms" mslug 2>"$RUNNER_TEMP/neogeo-error"; then exit 1; fi
           grep -Fx 'mslug cslot1:maincpu 201-p1.p1: missing or damaged chip' "$RUNNER_TEMP/neogeo-error"
+      - name: Build and check the Neo Geo machine
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/neogeo-build" -DFRONTEND=OFF -DSYSTEMS=neogeo -DTESTS=ON -DWERROR=ON
+          cmake --build "$RUNNER_TEMP/neogeo-build" --target neogeo_headless neogeo_machine_test --parallel 2
+          "$RUNNER_TEMP/neogeo-build/neogeo_machine_test"
       - name: Build and check the CPS-2 machine
         run: |
           cmake -S . -B "$RUNNER_TEMP/cps2-build" -DFRONTEND=OFF -DSYSTEMS=cps2 -DTESTS=ON -DWERROR=ON

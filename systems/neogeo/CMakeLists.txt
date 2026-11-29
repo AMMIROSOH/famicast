@@ -1,6 +1,17 @@
+m68k_library(neogeo_m68k neogeo_)
+z80_library(neogeo_z80 neogeo_)
 add_library(neogeo_catalog STATIC runtime/games.c)
 target_include_directories(neogeo_catalog PUBLIC runtime)
 target_link_libraries(neogeo_catalog PUBLIC core)
+add_library(neogeocore STATIC runtime/machine.c runtime/video.c)
+target_link_libraries(neogeocore PUBLIC neogeo_m68k neogeo_z80 neogeo_catalog)
 
 add_executable(neogeo_rom_check tests/rom_check.c)
 target_link_libraries(neogeo_rom_check PRIVATE neogeo_catalog)
+add_executable(neogeo_headless tests/headless.c)
+target_link_libraries(neogeo_headless PRIVATE neogeocore)
+
+if(TESTS)
+    add_executable(neogeo_machine_test tests/machine_test.c)
+    target_link_libraries(neogeo_machine_test PRIVATE neogeocore)
+endif()
