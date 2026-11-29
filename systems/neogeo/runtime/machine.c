@@ -2,6 +2,7 @@
  * watchdog, the calendar and the YM2610's timers (MAME 0.289 snk/neogeo.cpp,
  * devices/machine/upd1990a.cpp). */
 #include "machine.h"
+#include "recomp_rt.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -489,6 +490,7 @@ int neogeo_machine_init(NeoMachine *s, RomSet *rom)
     for (s->sprite_mask = 1; s->sprite_mask < s->sprite_size * 2; s->sprite_mask <<= 1)
         ;
     --s->sprite_mask;
+    s->code_size = neogeo_code_size(s);
     s->zoom = rom_region(rom, "spritegen:zoomy", &zoom_size);
     if (!s->bios || s->bios_size < 0x20000 || !s->zoom || zoom_size < 0x10000)
         return -1;
@@ -513,9 +515,30 @@ int neogeo_machine_init(NeoMachine *s, RomSet *rom)
     return 0;
 }
 
+uint32_t neogeo_code_size(const NeoMachine *s)
+{
+    switch (s->cart.type) {
+    case CART_KOF98: case CART_KF2K3BL: case CART_KF2K3UPL: case CART_SBP: case CART_KOF10TH:
+        return 0;  /* overlays, nibble swaps and banks over the fixed ROM */
+    default:
+        return (uint32_t)(s->program_size < 0x100000 ? s->program_size & ~1u : 0x100000);
+    }
+}
+
+int neogeo_machine_set_recomp(NeoMachine *s, const NeoRecomp *program)
+{
+    uint32_t hash = 2166136261u;
+    s->code_size = neogeo_code_size(s);
+    for (uint32_t i = 0; i < s->code_size; ++i)
+        hash = (hash ^ s->program[i]) * 16777619u;
+    s->recomp = program && s->code_size && hash == program->opcode_hash ? program : NULL;
+    return s->recomp != NULL;
+}
+
 static void run_until(NeoMachine *s, uint64_t until)
 {
     M68k *c = &s->cpu;
+    s->deadline = until;
     while (c->cycles < until && !c->halted) {
         if (s->irq2_due && c->cycles >= s->irq2_due) {
             uint64_t due = s->irq2_due;
@@ -531,7 +554,22 @@ static void run_until(NeoMachine *s, uint64_t until)
             audio_run(s);
             neogeo_machine_reset(s);
         }
-        m68k_step(c);
+        uint32_t pc = (c->pc - 4) & 0xffffff;
+        NeoRecompFn block = NULL;
+        if (pc < s->code_size && pc >= 0x80 && !(pc & 1)) {
+            if (s->recomp && !NEOGEO_STOP(s, c) && c->ir == be16(s->program + pc))
+                block = s->recomp->lookup(pc);
+            if (!block && s->executed && !c->stopped && !c->trace && !c->ipl && !c->ipl_seen)
+                s->executed[pc] = 1;
+        }
+        if (block) {
+            uint64_t before = c->cycles;
+            if (!setjmp(c->abort))
+                block(c);
+            s->native_clocks += c->cycles - before;
+        } else {
+            m68k_step(c);
+        }
     }
 }
 
