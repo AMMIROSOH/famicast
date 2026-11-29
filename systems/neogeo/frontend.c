@@ -124,20 +124,30 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
     if (settings->record_misses && !(machine.executed = calloc(machine.code_size + 1, 1)))
         SDL_Log("No memory to record the code the interpreter runs");
 #endif
+    /* the saves beside the set: a path that does not fit would save somewhere else */
+    int card_n = snprintf(card_path, sizeof card_path, "%s/aes.card", folder);
+    int nv_n = snprintf(nv_path, sizeof nv_path, "%s/%s.nv", folder, id);
+    int state_n = snprintf(info->state_path, sizeof info->state_path, "%s/%s%s.state", folder, id, aes ? ".aes" : "");
+    if (card_n < 0 || nv_n < 0 || state_n < 0 || (size_t)card_n >= sizeof card_path ||
+        (size_t)nv_n >= sizeof nv_path || (size_t)state_n >= sizeof info->state_path) {
+        free(machine.executed);
+        machine.executed = NULL;
+        rom_unload(&rom);
+        return snprintf(error, error_size, "%s: the folder's path is too long for its saves", id), 1;
+    }
     loaded = 1;
-    nv_path[0] = card_path[0] = 0;
+    if (aes)  /* the AES keeps no SET.nv, the MVS no card */
+        nv_path[0] = 0;
+    else
+        card_path[0] = 0;
     if (aes) {  /* one memory card for every game, as a player's card holds them all */
-        snprintf(card_path, sizeof card_path, "%s/aes.card", folder);
         machine.card_inserted = 1;
         size_t length = 0;
         void *card = SDL_LoadFile(card_path, &length);
         if (card && length == sizeof(machine.card))
             memcpy(machine.card, card, length);
         SDL_free(card);
-    } else {
-        snprintf(nv_path, sizeof nv_path, "%s/%s.nv", folder, id);
     }
-    snprintf(info->state_path, sizeof info->state_path, "%s/%s%s.state", folder, id, aes ? ".aes" : "");
     size_t size = 0;
     void *saved = SDL_LoadFile(nv_path, &size);
     if (saved && size == sizeof(machine.sram))
