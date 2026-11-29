@@ -59,7 +59,15 @@ default `SYSTEMS` list or the release yet.
   - **Not matching**: `irrmaze` (MAME's snapshot includes its artwork), the
     five `vliner` sets and `kizuna4p` (their special inputs are not done),
     `pbobbl2n` (two frames ahead after its attract demo starts) and `kof2k4se`.
-- **P6**: the recompiler. Not started.
+- **P6, the recompiler (done)**: the shared 68000 recompiler turns a set's fixed
+  P ROM (its first MiB, at 0x000000) into C. The interpreter runs the banked P ROM
+  at 0x200000 and the BIOS.
+  - **Result**: lockstep with the interpreter passed for 3000 frames in 12 sets,
+    including SMA, PVC and CMC sets. 61-89% of 68000 clocks ran in generated code.
+  - **Speed**: no faster yet. Generated code makes the same bus accesses as the
+    interpreter, and the 68000 is about a quarter of the run time.
+  - **Not recompiled**: `kof98`, `sbp`, `kof10th` and the `kf2k3bl`/`kf2k3upl`
+    bootlegs, whose cartridges change what the 68000 fetches from the fixed ROM.
 
 ## Loading a set
 
@@ -94,6 +102,24 @@ second later. `NEOGEO_PCM` writes the sound as raw signed 16-bit little-endian
 stereo at 55,555.6 Hz. `NEOGEO_YMLOG` records every YM2610 port write, with the
 sample it came before, for replaying through another implementation. An optional
 fourth argument names a BIOS option. There is no window build yet.
+
+### Recompiling and lockstep
+
+```powershell
+cmake -S . -B build/neogeo -DFRONTEND=OFF -DSYSTEMS=neogeo -DROMS='<ROM-FOLDER>/mslug.zip'
+cmake --build build/neogeo --target mslug_headless
+$env:NEOGEO_COIN = 1200
+build/neogeo/mslug_headless '<ROM-FOLDER>' mslug 3000 --diff
+```
+
+A set ZIP in `ROMS` is recognized by its MAME name when `SYSTEMS` includes
+`neogeo`. The BIOS and any parent ZIP must be in the same folder. `AUTO_HINTS`
+first runs the set in the interpreter for `AUTO_HINTS_FRAMES`, with a coin at frame
+1200. It records each address it ran (`NEOGEO_EXECUTED`), and the recompiler starts
+from those addresses as well as from the vectors. `--diff` runs an interpreter-only
+machine alongside and compares the two machines after every frame. It prints how
+many clocks ran in generated code. Keep the code images, traces and generated C
+local.
 
 `neogeo_machine_test` runs a hand-assembled BIOS without ROMs. `ym2610_test`
 plays a fixed register program over synthetic ADPCM data and checks its pinned

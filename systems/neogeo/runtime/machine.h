@@ -26,6 +26,14 @@ enum {
 enum { NEOGEO_START1 = 0x01, NEOGEO_SELECT1 = 0x02, NEOGEO_START2 = 0x04, NEOGEO_SELECT2 = 0x08 };
 enum { NEOGEO_COIN1 = 0x01, NEOGEO_COIN2 = 0x02, NEOGEO_SERVICE = 0x04 };
 
+/* Recompiled 68000 code (neogeo_recompile): a C function per block of the
+ * fixed P ROM, found by address. */
+typedef void (*NeoRecompFn)(M68k *);
+typedef struct {
+    uint32_t opcode_hash;       /* FNV-1a of the code it was made from */
+    NeoRecompFn (*lookup)(uint32_t pc);
+} NeoRecomp;
+
 /* A square wave: its level is base flipped by each toggle, the first at start. */
 typedef struct {
     uint8_t base;
@@ -43,6 +51,10 @@ typedef struct {
 
 typedef struct {
     M68k cpu;
+    const NeoRecomp *recomp;    /* NULL: the interpreter runs everything */
+    uint8_t *executed;          /* optional: a byte per code address, set where the interpreter ran */
+    uint64_t deadline, native_clocks;
+    uint32_t code_size;         /* neogeo_code_size */
     Z80 audio;
     const RomGame *game;
     const uint8_t *program, *bios, *audio_bios, *audio_rom, *fix, *fix_bios, *sprites, *zoom;
@@ -90,6 +102,11 @@ int neogeo_machine_init(NeoMachine *machine, RomSet *rom);
 void neogeo_machine_reset(NeoMachine *machine);
 /* Runs to the end of the current frame (the start of line 0). */
 void neogeo_machine_frame(NeoMachine *machine);
+/* The fixed P ROM recompiled code may stand for: bytes from address 0, 0 for
+ * cartridges that change what the 68000 fetches there. */
+uint32_t neogeo_code_size(const NeoMachine *machine);
+/* Uses program when it was made from this set's code; 1 when it was. */
+int neogeo_machine_set_recomp(NeoMachine *machine, const NeoRecomp *program);
 /* Moves up to max stereo frames of sound (YM2610 samples, 8 MHz / 144) to out. */
 unsigned neogeo_take_audio(NeoMachine *machine, int16_t *out, unsigned max);
 
