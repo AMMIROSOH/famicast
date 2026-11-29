@@ -33,14 +33,12 @@ WHAT IS IN HERE
     *recomp         Turns a game into C source (the kit below runs it).
     Run one without arguments for its options.
 
-    CPS-2 usage: cps2_headless ROM_FOLDER SET_ID [CYCLES]
-    Keep the named MAME game and parent ZIPs in ROM_FOLDER, plus qsound.zip
-    when running the machine. See kit/systems/cps2/README.md for captures and
-    recompiling.
-
-    Neo Geo usage: neogeo_headless ROM_FOLDER SET_ID FRAMES [BIOS]
-    Keep the named MAME set ZIP, its parent ZIP and neogeo.zip (the BIOS) in
-    ROM_FOLDER. See kit/systems/neogeo/README.md for captures and recompiling.
+    CPS-2 and Neo Geo take a MAME set name and its folder, not a file:
+        cps2_headless ROM_FOLDER SET_ID [CYCLES]
+        neogeo_headless ROM_FOLDER SET_ID FRAMES [BIOS]
+    Keep the set's ZIP and its parents' ZIPs in ROM_FOLDER, with qsound.zip
+    (CPS-2) or neogeo.zip (Neo Geo, the BIOS). See kit/systems/cps2/README.md
+    and kit/systems/neogeo/README.md for captures and recompiling.
 
   kit/            Everything needed to build a recompiled game into a
                   native program (see below), with SDL3 prebuilt.

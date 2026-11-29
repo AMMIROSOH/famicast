@@ -1,11 +1,10 @@
 name: Site
 
 # Builds the site from site/ and its data, with the title screens from the
-# release "site-images", and deploys it to GitHub Pages.
+# release "site-images", and deploys it to GitHub Pages: on a published
+# release, so the site describes what can be downloaded, or by hand
+# (tools/site_data.py --upload starts it).
 on:
-  push:
-    branches: [main]
-    paths: ["site/**", "tools/site_build.py", ".github/workflows/pages.yml"]
   release:
     types: [published]
   workflow_dispatch:
