@@ -170,6 +170,14 @@ int main(int argc, char **argv)
             printf("FAIL AES card writes %02x %02x %02x\n", machine->card[0x10], machine->card[0x11], machine->card[0x12]);
             ++failures;
         }
+        /* a joystick holds bit 7 low while its select output 2 is high (MAME's neogeo_joystick) */
+        m68k_write(c, 0x380000, 0x2424, 1, 1);  /* P1 select 4, P2 select 4 */
+        uint16_t p1 = m68k_read(c, 0x300000, 1, 3), p2 = m68k_read(c, 0x340000, 1, 3);
+        m68k_write(c, 0x380000, 0x1212, 1, 1);
+        if (p1 != 0x7f00 || p2 != 0x7f00 || m68k_read(c, 0x300000, 1, 3) != 0xff00) {
+            printf("FAIL AES joystick %04x %04x %04x\n", p1, p2, m68k_read(c, 0x300000, 1, 3));
+            ++failures;
+        }
         machine->sram[0] = 0x12, machine->sram[1] = 0x34;  /* no backup RAM: the open bus, not this */
         machine->cpu.ir = 0x4e71;
         if (m68k_read(c, 0xd00000, 1, 3) != 0x4e71) {

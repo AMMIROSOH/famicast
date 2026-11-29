@@ -1,7 +1,10 @@
 """Run a bounded headless boot probe for every Neo Geo game set and print
 compatibility.md. With --mame, compare the last frame with MAME's snapshot of
 the same frame (tools/neogeo_mame_snap.lua writes SNAPS/SET/0000.png, and
-the time MAME's calendar started from in SNAPS/SET/rtc.txt)."""
+the time MAME's calendar started from in SNAPS/SET/rtc.txt). With --aes, run
+the sets on the AES (NEOGEO_MODE=aes) and compare with MAME's aes driver, whose
+snapshots are SNAPS/SET/aes/0000.png:
+    mame aes -cart SET -snapshot_directory SNAPS/SET -autoboot_script neogeo_mame_snap.lua ..."""
 
 import argparse
 import os
@@ -64,11 +67,11 @@ def read_png(path):
     return width, height, bytes(out)
 
 
-def probe(exe, folder, name, frames, mame):
+def probe(exe, folder, name, frames, mame, aes=False):
     with tempfile.TemporaryDirectory() as scratch:
         last = Path(scratch) / "last.ppm"
         env = {key: value for key, value in os.environ.items() if not key.startswith("NEOGEO_")}
-        env.update(NEOGEO_FRAME=str(last), NEOGEO_EVERY=str(frames // 2))
+        env.update(NEOGEO_FRAME=str(last), NEOGEO_EVERY=str(frames // 2), NEOGEO_MODE="aes" if aes else "mvs")
         rtc = mame / name / "rtc.txt" if mame else None
         if rtc and rtc.exists():  # MAME's calendar came from the host clock when it ran
             env["NEOGEO_RTC"] = rtc.read_text().strip()
@@ -89,7 +92,7 @@ def probe(exe, folder, name, frames, mame):
         status = "Boot progress" if end != middle else "Still picture"
     if not mame:
         return status, ""
-    snap = mame / name / "0000.png"
+    snap = mame / name / ("aes" if aes else "") / "0000.png"
     if not snap.exists():
         return status, "no MAME snapshot"
     width, height, theirs = read_png(snap)
@@ -107,6 +110,7 @@ def main():
     cli.add_argument("--jobs", type=int, default=4)
     cli.add_argument("--mame", type=Path, help="MAME snapshots, SNAPS/SET/0000.png")
     cli.add_argument("--set", action="append", dest="selected", help="probe a specific set (repeatable)")
+    cli.add_argument("--aes", action="store_true", help="the AES console, against MAME's aes driver")
     args = cli.parse_args()
     if not args.runner.is_file() or not args.folder.is_dir():
         cli.error("expected a headless runner executable and ROM folder")
@@ -116,14 +120,16 @@ def main():
     names = args.selected or sorted(n for n in games if n not in BIOS_SETS and not n.startswith("ng_"))
     frames = round(args.seconds * FPS) // 2 * 2
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = list(pool.map(lambda n: probe(args.runner.resolve(), args.folder, n, frames, args.mame), names))
+        results = list(pool.map(lambda n: probe(args.runner.resolve(), args.folder, n, frames, args.mame, args.aes), names))
     counts = Counter(status for status, _ in results)
-    print("# Neo Geo compatibility\n")
+    print("# Neo Geo AES compatibility\n" if args.aes else "# Neo Geo compatibility\n")
     print(f"Test budget is {frames} frames ({args.seconds} emulated seconds) per set from power-on, with the")
-    print("default BIOS. Boot progress means the last frame is not one colour and differs from the frame")
+    print("default BIOS" + (" of the AES (NEOGEO_MODE=aes, no memory card)" if args.aes else "") +
+          ". Boot progress means the last frame is not one colour and differs from the frame")
     print("halfway through. This probe does not verify gameplay or sound.")
     if args.mame:
-        print("The detail column compares the last frame with MAME 0.289's frame of the same number.")
+        print("The detail column compares the last frame with MAME 0.289's frame of the same number"
+              + (", from its aes driver (the cartridge from its neogeo software list)." if args.aes else "."))
     print()
     print(", ".join(f"{count} {status.lower()}" for status, count in sorted(counts.items()))
           + f" across {len(names)} sets.")

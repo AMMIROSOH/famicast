@@ -330,13 +330,17 @@ uint16_t m68k_read(M68k *c, uint32_t a, unsigned fc, unsigned strobe)
     if (a < 0x400000) {
         switch (a >> 17 & 7) {
         case 0: /* 0x300000: P1 and the DIP switches, 0x300080 the test button (the AES has neither) */
-            return a & 0x80 && !s->aes ? s->test : (uint16_t)(s->p1 << 8 | 0xff);
+            if (s->aes)  /* a joystick holds bit 7 low while its select output 2 is high; the BIOS looks for it */
+                return (uint16_t)((s->p1 & (s->ctrl_sel & 4 ? 0x7f : 0xff)) << 8);
+            return a & 0x80 ? s->test : (uint16_t)(s->p1 << 8 | 0xff);
         case 1: /* 0x320000; the AES has no coin slots or calendar */
             audio_run(s);
             if (s->aes)
                 return (uint16_t)(s->sound_reply << 8);
             return (uint16_t)(s->sound_reply << 8 | rtc_data(s) << 7 | rtc_tp(s) << 6 | s->coins);
         case 2: /* 0x340000 */
+            if (s->aes)
+                return (uint16_t)((s->p2 & (s->ctrl_sel & 0x20 ? 0x7f : 0xff)) << 8);
             return (uint16_t)(s->p2 << 8 | 0xff);
         case 4: /* 0x380000: start, select; bits 12-14 0 with a memory card in (writable);
                  * bit 15 the board, 1 MVS, 0 AES */
@@ -416,6 +420,8 @@ void m68k_write(M68k *c, uint32_t a, uint16_t v, unsigned fc, unsigned strobe)
         case 4:
             if ((strobe & 1) && ((a & 0xff) >> 1 & 0x78) == 0x28)
                 rtc_write(s, (uint8_t)v);
+            if ((strobe & 1) && ((a & 0xff) >> 1 & 0x38) == 0 && s->aes)  /* the controller select outputs */
+                s->ctrl_sel = (uint8_t)(v & 0x3f);
             break;
         case 5:
             if (strobe & 1)
