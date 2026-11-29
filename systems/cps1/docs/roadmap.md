@@ -76,7 +76,7 @@ before the thing it checks. A milestone is done when its exit test passes.
 
 ## P6 · The recompiler
 - [x] The 68000 recompiler's analysis and emitting shared with the Genesis
-  (`cpu/m68k/m68k_recomp.c`; `mdrecomp` emits the same C as before);
+  (`cpu/m68k/m68k_recomp.c`; `genesisrecomp` emits the same C as before);
   `cps1recomp`; the runtime's hook (`recomp_on` only for the code it was
   made from), `--misses`, `--diff`, `--coverage`; `-DROMS` with a zip;
   the window records `NAME.misses`.

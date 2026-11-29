@@ -9,7 +9,7 @@
  *   --press  hold pad 1's buttons (core/input_log.h PAD_* bits, hex) for
  *            6 frames from frame F
  *   --misses write the ROM code the interpreter ran ("MISS $PC", entries
- *            for mdrecomp; without recompiled code: everything run)
+ *            for genesisrecomp; without recompiled code: everything run)
  *   --diff   run an interpreter-only machine in lockstep: the CPUs, the Z80
  *            and the RAMs must match after every line, the whole machine
  *            after every frame (exit code 1 at the first difference)

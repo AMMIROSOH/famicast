@@ -1,4 +1,4 @@
-/* neogeo_recompile CODE OUTPUT_C [EXECUTED] [--misses FILE]: C for the fixed
+/* neogeorecomp CODE OUTPUT_C [EXECUTED] [--misses FILE]: C for the fixed
  * P ROM a run of neogeo_headless wrote (NEOGEO_CODE), from the cartridge's
  * vectors, the BIOS's calls into the game header, with EXECUTED
  * (NEOGEO_EXECUTED) every address the interpreter ran, and with FILE the

@@ -9,10 +9,10 @@ if(NOT MSVC)
     target_link_libraries(mdcore PUBLIC m)
 endif()
 
-# mdrecomp: the 68000 recompiler, on the instruction templates (cpu/m68k),
+# genesisrecomp: the 68000 recompiler, on the instruction templates (cpu/m68k),
 # which also make the interpreter's handlers.
-add_executable(mdrecomp recomp/main.c)
-target_link_libraries(mdrecomp PRIVATE mdcore md_recomp_none m68k_templates)
+add_executable(genesisrecomp recomp/main.c)
+target_link_libraries(genesisrecomp PRIVATE mdcore md_recomp_none m68k_templates)
 
 # Programs without recompiled code link this (md_recomp_program = NULL).
 add_library(md_recomp_none STATIC runtime/recomp_none.c)
@@ -32,13 +32,13 @@ if(FRONTEND)
     frontend_system(genesis mdcore md_recomp_none)  # in retrocast
 endif()
 
-# genesis_recompile(NAME ROM) generates ${GEN_DIR}/NAME.c with mdrecomp and
+# genesis_recompile(NAME ROM) generates ${GEN_DIR}/NAME.c with genesisrecomp and
 # builds NAME_headless (and NAME with the frontend). AUTO_HINTS: the game is
 # first traced in the interpreter with Start pressed now and then
 # (genesis_headless --misses), so the code that session reached is
 # recompiled; once per ROM. NAME.misses next to the program: ROM code your
 # own sessions interpreted (the frontend writes it, setting record_misses);
-# always passed to mdrecomp, so playing and rebuilding recompiles what you
+# always passed to genesisrecomp, so playing and rebuilding recompiles what you
 # reached. EMBED_ROM=OFF: the program needs the ROM file at start.
 function(genesis_recompile name rom)
     set(out ${GEN_DIR}/${name}.c)
@@ -68,8 +68,8 @@ function(genesis_recompile name rom)
     endif()
     add_custom_command(
         OUTPUT ${out}
-        COMMAND mdrecomp "${rom}" -o ${out} ${args}
-        DEPENDS "${rom}" ${trace} ${played} mdrecomp
+        COMMAND genesisrecomp "${rom}" -o ${out} ${args}
+        DEPENDS "${rom}" ${trace} ${played} genesisrecomp
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
         COMMENT "Recompiling ${name}")
     add_library(${name}_code STATIC ${out})

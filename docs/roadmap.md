@@ -33,7 +33,7 @@ with that CPU (the list: [cpu/README.md](../cpu/README.md)).
   headless programs stay one per system: SDL-free, and the tests and CI
   run them.
 - **One recompiler** (`retrocast-recomp` in place of `nesrecomp`,
-  `gbrecomp`, `mdrecomp`, `atari2600recomp`, `smsrecomp`, `cps1recomp`, `cps2_recompile`, `neogeo_recompile`): open. The existing tools
+  `gbrecomp`, `genesisrecomp`, `atari2600recomp`, `smsrecomp`, `cps1recomp`, `cps2recomp`, `neogeorecomp`): open. The existing tools
   share names (`fnv1a`, `explore`, `emit_program`, `Region`, ...) and the
   6502's templates are unprefixed (`Op`, `OPS`, `body`): each recompiler
   needs its names made static or prefixed, then one `main` picks the

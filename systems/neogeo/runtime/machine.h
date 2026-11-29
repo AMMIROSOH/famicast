@@ -26,7 +26,7 @@ enum {
 enum { NEOGEO_START1 = 0x01, NEOGEO_SELECT1 = 0x02, NEOGEO_START2 = 0x04, NEOGEO_SELECT2 = 0x08 };
 enum { NEOGEO_COIN1 = 0x01, NEOGEO_COIN2 = 0x02, NEOGEO_SERVICE = 0x04 };
 
-/* Recompiled 68000 code (neogeo_recompile): a C function per block of the
+/* Recompiled 68000 code (neogeorecomp): a C function per block of the
  * fixed P ROM, found by address. */
 typedef void (*NeoRecompFn)(M68k *);
 typedef struct {

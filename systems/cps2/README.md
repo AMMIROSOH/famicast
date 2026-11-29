@@ -61,7 +61,7 @@ the last player input. The headless runner starts with a fresh EEPROM.
 ```powershell
 retrocast '<ROM-FOLDER>/ssf2.zip'
 cmake -S . -B build/cps2-headless -DFRONTEND=OFF -DSYSTEMS=cps2
-cmake --build build/cps2-headless --target cps2_headless cps2_recompile
+cmake --build build/cps2-headless --target cps2_headless cps2recomp
 build/cps2-headless/cps2_headless.exe '<ROM-FOLDER>' ssf2 528000000
 ```
 
@@ -96,7 +96,7 @@ $env:CPS2_EXECUTED_PCS = 'build/cps2-headless/ssf2.pcs'
 $env:CPS2_PLAY = 'fight'
 build/cps2-headless/cps2_headless.exe '<ROM-FOLDER>' ssf2 432000000
 Remove-Item Env:CPS2_OPCODE_IMAGE,Env:CPS2_EXECUTED_PCS
-build/cps2-headless/cps2_recompile.exe build/cps2-headless/ssf2.op build/cps2-headless/ssf2.c build/cps2-headless/ssf2.pcs
+build/cps2-headless/cps2recomp.exe build/cps2-headless/ssf2.op build/cps2-headless/ssf2.c build/cps2-headless/ssf2.pcs
 Remove-Item Env:CPS2_PLAY
 ```
 

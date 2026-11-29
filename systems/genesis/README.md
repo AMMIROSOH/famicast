@@ -28,7 +28,7 @@ as in the [README](../../README.md#recompiling-a-game)).
   LFO, timers, channel 3's special mode), stereo, at the YM2612's own
   rate (53,267 Hz). Not modelled: SSG-EG, CSM, the busy flag, the DAC's
   ladder effect and the console's output filter.
-- **The recompiler** (roadmap D5): `mdrecomp` turns the 68000 code of the
+- **The recompiler** (roadmap D5): `genesisrecomp` turns the 68000 code of the
   cartridge into C, one function per block, each instruction the
   interpreter's own handler with its opcode a constant; the Z80 stays
   interpreted. The build traces each game first (AUTO_HINTS: Start pressed

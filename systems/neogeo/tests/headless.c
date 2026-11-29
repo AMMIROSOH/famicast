@@ -8,7 +8,7 @@
  * at 8 MHz / 144 (55,555.6 Hz). NEOGEO_YMLOG=PATH writes every YM2610 port
  * write as 10 bytes: the samples made before it (64-bit little-endian), the
  * port and the value.
- * NEOGEO_CODE=PATH writes the fixed P ROM neogeo_recompile reads, and
+ * NEOGEO_CODE=PATH writes the fixed P ROM neogeorecomp reads, and
  * NEOGEO_EXECUTED=PATH a byte per address of it, set where the interpreter
  * ran. Built with generated code (neogeo_recompile() in CMakeLists.txt), it
  * runs that code; --diff also runs an interpreter-only machine beside it and
