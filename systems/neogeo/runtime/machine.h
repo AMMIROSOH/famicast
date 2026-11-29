@@ -16,6 +16,7 @@ enum {
     NEOGEO_FRAME_CLOCKS = NEOGEO_LINE_CLOCKS * NEOGEO_LINES,
     NEOGEO_WIDTH = 320, NEOGEO_HEIGHT = 224,   /* pixels 28-347 of lines 16-239 */
     NEOGEO_AUDIO_MAX = 2048,                   /* stereo frames kept: two frames of sound */
+    NEOGEO_CARD_SIZE = 0x800,                  /* the memory card: 2 KiB, every game's saves */
 };
 
 /* Inputs, active low as the ports read them. */
@@ -70,6 +71,8 @@ typedef struct {
     const uint8_t *program, *bios, *audio_bios, *audio_rom, *fix, *fix_bios, *sprites, *zoom;
     size_t program_size, bios_size, audio_bios_size, audio_size, fix_size, fix_bios_size, sprite_size;
     uint8_t aes;                /* the AES console: no fix-layer BIOS (its sets have none) */
+    uint8_t card_inserted;      /* the AES's memory card (the caller fills card) */
+    uint8_t card[NEOGEO_CARD_SIZE];
     uint32_t sprite_mask;       /* pixel addresses wrap at the sprite ROM's size rounded up to a power of 2 */
 
     uint8_t work[0x10000], sram[0x10000], audio_ram[0x800];

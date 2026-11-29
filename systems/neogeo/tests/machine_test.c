@@ -125,6 +125,59 @@ int main(int argc, char **argv)
         ++failures;
     }
     remove(state);
+
+    /* The AES (a set with no fix-layer BIOS) and its memory card, by MAME's ng_memcard rules */
+    const RomRegion aes_regions[] = {
+        {"mainbios", sizeof bios, 0, NULL, 0},
+        {"spritegen:zoomy", sizeof zoom, 0, NULL, 0},
+    };
+    const RomGame aes_game = {"aestest", NULL, NULL, NULL, NULL, NULL, "AES", aes_regions, 2, NULL, 0, 0};
+    uint8_t *aes_data[] = {bios, zoom};
+    RomSet aes_rom = {&aes_game, aes_data};
+    if (neogeo_machine_init(machine, &aes_rom) || !machine->aes) {
+        puts("FAIL AES: a set without a fix-layer BIOS is not an AES");
+        ++failures;
+    } else {
+        M68k *c = &machine->cpu;
+#define LATCH(bit, on) m68k_write(c, 0x3a0000 + (((on) << 3 | (bit)) << 1), 0, 1, 1)
+        if (m68k_read(c, 0x380000, 1, 3) != 0x7fff) {  /* AES (bit 15 0), no card (bits 12-14 1) */
+            printf("FAIL AES status %04x without a card\n", m68k_read(c, 0x380000, 1, 3));
+            ++failures;
+        }
+        machine->card_inserted = 1;
+        machine->card[0x123] = 0x5a;
+        if (m68k_read(c, 0x380000, 1, 3) != 0x0fff) {
+            printf("FAIL AES status %04x with a card\n", m68k_read(c, 0x380000, 1, 3));
+            ++failures;
+        }
+        LATCH(4, 0);  /* register select off: the card reads as nothing */
+        if (m68k_read(c, 0x800000 + 0x123 * 2, 1, 3) != 0xffff) {
+            puts("FAIL AES card read with register select off");
+            ++failures;
+        }
+        LATCH(4, 1);
+        if (m68k_read(c, 0x800000 + 0x123 * 2, 1, 3) != 0xff5a || m68k_read(c, 0x800000 + 0x123 * 2, 1, 1) != 0xffff) {
+            puts("FAIL AES card read (the byte on the upper strobe only)");
+            ++failures;
+        }
+        LATCH(2, 1);  /* locked: lock 1 on */
+        LATCH(3, 1);
+        m68k_write(c, 0x800000 + 0x10 * 2, 0x7777, 1, 2);
+        LATCH(2, 0);  /* lock 1 off, unlock 2 on: writable, a byte write on both halves of the bus */
+        m68k_write(c, 0x800000 + 0x11 * 2, 0x6363, 1, 2);
+        m68k_write(c, 0x800000 + 0x12 * 2, 0x4444, 1, 1);  /* the lower strobe: not the card */
+        if (machine->card[0x10] || machine->card[0x11] != 0x63 || machine->card[0x12]) {
+            printf("FAIL AES card writes %02x %02x %02x\n", machine->card[0x10], machine->card[0x11], machine->card[0x12]);
+            ++failures;
+        }
+        machine->sram[0] = 0x12, machine->sram[1] = 0x34;  /* no backup RAM: the open bus, not this */
+        machine->cpu.ir = 0x4e71;
+        if (m68k_read(c, 0xd00000, 1, 3) != 0x4e71) {
+            puts("FAIL AES has backup RAM");
+            ++failures;
+        }
+#undef LATCH
+    }
     if (!failures)
         puts("neogeo machine: all checks passed");
     free(machine);

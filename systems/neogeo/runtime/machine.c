@@ -298,6 +298,9 @@ static uint16_t unmapped(NeoMachine *s)
     return s->cpu.ir;
 }
 
+/* shortcut: only the AES has the card; MAME also gives the MVS a slot, left out to keep its frames as they are */
+static int memory_card(const NeoMachine *s) { return s->aes && s->card_inserted; }
+
 static uint16_t video_control(const NeoMachine *s)
 {
     uint64_t k = (s->cpu.cycles - s->frame_start) / NEOGEO_LINE_CLOCKS;
@@ -335,8 +338,9 @@ uint16_t m68k_read(M68k *c, uint32_t a, unsigned fc, unsigned strobe)
             return (uint16_t)(s->sound_reply << 8 | rtc_data(s) << 7 | rtc_tp(s) << 6 | s->coins);
         case 2: /* 0x340000 */
             return (uint16_t)(s->p2 << 8 | 0xff);
-        case 4: /* 0x380000: start, select; no memory card; bit 15 the board, 1 MVS, 0 AES */
-            return (uint16_t)((s->aes ? 0 : 0x8000) | 0x7000 | (s->system & 15) << 8 | 0xff);
+        case 4: /* 0x380000: start, select; bits 12-14 0 with a memory card in (writable);
+                 * bit 15 the board, 1 MVS, 0 AES */
+            return (uint16_t)((s->aes ? 0 : 0x8000) | (memory_card(s) ? 0 : 0x7000) | (s->system & 15) << 8 | 0xff);
         case 6: /* 0x3c0000 */
             if (strobe == 1)
                 return unmapped(s) & 0xff;
@@ -351,6 +355,10 @@ uint16_t m68k_read(M68k *c, uint32_t a, unsigned fc, unsigned strobe)
     }
     if (a < 0x800000)
         return s->palette[(s->latch >> 7 & 1) * 0x1000 + (a >> 1 & 0xfff)];
+    if (a >= 0x800000 && a < 0xc00000 && s->aes) {  /* the memory card, on the upper byte strobe */
+        c->cycles += 2;  /* a wait state */
+        return strobe & 2 && memory_card(s) && s->latch & 0x10 ? (uint16_t)(0xff00 | s->card[a >> 1 & 0x7ff]) : 0xffff;
+    }
     if (a >= 0xc00000 && a < 0xd00000)
         return rom_word(s->bios, s->bios_size, a & 0x1ffff);
     if (a >= 0xd00000 && a < 0xe00000 && !s->aes)  /* the MVS's backup RAM */
@@ -442,6 +450,10 @@ void m68k_write(M68k *c, uint32_t a, uint16_t v, unsigned fc, unsigned strobe)
         }
     } else if (a >= 0x400000 && a < 0x800000) {
         neogeo_palette_write(s, (s->latch >> 7 & 1) * 0x1000 + (a >> 1 & 0xfff), v);
+    } else if (a >= 0x800000 && a < 0xc00000 && s->aes) {
+        c->cycles += 2;
+        if (strobe & 2 && memory_card(s) && (s->latch & 0x0c) == 0x08)  /* lock 1 off, unlock 2 on */
+            s->card[a >> 1 & 0x7ff] = (uint8_t)v;
     } else if (a >= 0xd00000 && a < 0xe00000 && (s->latch & 0x40) && !s->aes) {
         store(s->sram + (a & 0xffff), v, strobe);
     }

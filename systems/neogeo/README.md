@@ -136,9 +136,12 @@ It needs `aes.zip` beside the set and not `neogeo.zip`. `bios` is then an AES
 option (`asia`, `japan`, `unibios40`, ...). The AES reports itself as one on the
 system port, uses the cartridge's own fix layer and Z80 program (it has no BIOS
 for either), and has no coin slots, calendar, backup RAM or watchdog. So there is
-no `SET.nv`, and its save states are `SET.aes.state`. There's no memory card yet,
-so AES games cannot save (#117 P2). `neogeo_headless` takes `NEOGEO_MODE=aes`,
-with an AES option as its BIOS argument. Reset (the frontend's reset
+no `SET.nv`, and its save states are `SET.aes.state`. Games save to the memory
+card, `aes.card` beside the sets: one 2 KiB card for every game, like a player's
+card. A new card is blank (unformatted), as one from MAME. `neogeo_headless` takes
+`NEOGEO_MODE=aes`, with an AES option as its BIOS argument. `NEOGEO_CARD=PATH`
+inserts a card: it's read from PATH if the file exists, and written back at the
+end. Without it no card is in, as in MAME. Reset (the frontend's reset
 key) resets the 68000 as the board's reset button does.
 
 ### Recompiling and lockstep
