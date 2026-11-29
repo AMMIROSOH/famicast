@@ -13,7 +13,8 @@
  * ran. Built with generated code (neogeo_recompile() in CMakeLists.txt), it
  * runs that code; --diff also runs an interpreter-only machine beside it and
  * compares the two every frame. NEOGEO_STATE_AT=F saves a state at frame F,
- * then loads it and runs from there again: the machine must end the same. */
+ * then loads it and runs from there again: the machine must end the same.
+ * NEOGEO_EMBED_OUTPUT=PATH writes the loaded set as C, for EMBED_ROM. */
 #include "machine.h"
 
 #include <stdio.h>
@@ -88,6 +89,45 @@ static int write_file(const char *path, const uint8_t *data, size_t size)
     return fclose(file) || failed ? -1 : 0;
 }
 
+/* NEOGEO_EMBED_OUTPUT: the loaded set as C (NeoEmbedded), before it is decrypted */
+static int write_embedded(const char *path, const RomSet *rom)
+{
+    FILE *file = fopen(path, "wb");
+    if (!file)
+        return -1;
+    fputs("#include \"machine.h\"\n", file);
+    const RomGame *game = rom->game;
+    for (size_t r = 0; r < game->count; ++r) {
+        if (!game->regions[r].size || !rom->regions[r])
+            continue;
+        fprintf(file, "static const uint8_t region%zu[][NEOGEO_EMBED_CHUNK + 1] = {\n", r);
+        for (size_t i = 0; i < game->regions[r].size; i += NEOGEO_EMBED_CHUNK) {
+            size_t size = game->regions[r].size - i < NEOGEO_EMBED_CHUNK ? game->regions[r].size - i : NEOGEO_EMBED_CHUNK;
+            char row[4 * NEOGEO_EMBED_CHUNK];
+            for (size_t j = 0; j < size; ++j) {
+                unsigned byte = rom->regions[r][i + j];
+                row[4 * j] = '\\';
+                row[4 * j + 1] = (char)('0' + (byte >> 6));
+                row[4 * j + 2] = (char)('0' + (byte >> 3 & 7));
+                row[4 * j + 3] = (char)('0' + (byte & 7));
+            }
+            fputc('"', file);
+            fwrite(row, 4, size, file);
+            fputs("\",\n", file);
+        }
+        fputs("};\n", file);
+    }
+    fputs("static const uint8_t *const regions[] = {\n", file);
+    for (size_t r = 0; r < game->count; ++r)
+        if (game->regions[r].size && rom->regions[r])
+            fprintf(file, "(const uint8_t *)&region%zu,\n", r);
+        else
+            fputs("NULL,\n", file);
+    fprintf(file, "};\nconst NeoEmbedded neogeo_embedded = {\"%s\", regions};\n", game->id);
+    int failed = ferror(file);
+    return fclose(file) || failed ? -1 : 0;
+}
+
 static int write_ppm(const char *path, const uint32_t *rgb)
 {
     FILE *file = fopen(path, "wb");
@@ -126,6 +166,11 @@ int main(int argc, char **argv)
     char error[256];
     if (rom_open(neogeo_games, neogeo_game_count, game, bios, argv[1], &rom, error, sizeof error)) {
         fprintf(stderr, "%s\n", error);
+        return 1;
+    }
+    const char *embed_path = getenv("NEOGEO_EMBED_OUTPUT");
+    if (embed_path && write_embedded(embed_path, &rom)) {
+        perror(embed_path);
         return 1;
     }
     NeoMachine *machine = malloc(sizeof(*machine));

@@ -609,3 +609,26 @@ void neogeo_machine_frame(NeoMachine *s)
     neogeo_draw_line(s, VBLANK_LINE - 1);
     ++s->frames;
 }
+
+int neogeo_open_embedded(const NeoEmbedded *embedded, RomSet *rom)
+{
+    const RomGame *game = rom_find(neogeo_games, neogeo_game_count, embedded->id);
+    *rom = (RomSet){0};
+    if (!game || !(rom->regions = calloc(game->count, sizeof(*rom->regions))))
+        return -1;
+    rom->game = game;
+    for (size_t i = 0; i < game->count; ++i) {
+        size_t size = game->regions[i].size;
+        if (!size || !embedded->regions[i])
+            continue;
+        if (!(rom->regions[i] = malloc(size))) {
+            rom_unload(rom);
+            return -1;
+        }
+        for (size_t at = 0; at < size; at += NEOGEO_EMBED_CHUNK) {
+            size_t chunk = size - at < NEOGEO_EMBED_CHUNK ? size - at : NEOGEO_EMBED_CHUNK;
+            memcpy(rom->regions[i] + at, embedded->regions[i] + at + at / NEOGEO_EMBED_CHUNK, chunk);
+        }
+    }
+    return 0;
+}

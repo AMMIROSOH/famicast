@@ -1,18 +1,25 @@
-/* neogeo_recompile CODE OUTPUT_C [EXECUTED]: C for the fixed P ROM a run of
- * neogeo_headless wrote (NEOGEO_CODE), from the cartridge's vectors, the
- * BIOS's calls into the game header and, with EXECUTED (NEOGEO_EXECUTED),
- * every address the interpreter ran. */
+/* neogeo_recompile CODE OUTPUT_C [EXECUTED] [--misses FILE]: C for the fixed
+ * P ROM a run of neogeo_headless wrote (NEOGEO_CODE), from the cartridge's
+ * vectors, the BIOS's calls into the game header, with EXECUTED
+ * (NEOGEO_EXECUTED) every address the interpreter ran, and with FILE the
+ * "MISS $PC" lines a recompiled window saved (NAME.misses). */
 #include "file.h"
 #include "m68k_recomp.h"
 #include "recomp/template.h"
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int main(int argc, char **argv)
 {
+    const char *misses = NULL;
+    if (argc >= 5 && !strcmp(argv[argc - 2], "--misses")) {
+        misses = argv[argc - 1];
+        argc -= 2;
+    }
     if (argc != 3 && argc != 4) {
-        fprintf(stderr, "Usage: %s CODE OUTPUT_C [EXECUTED]\n", argv[0]);
+        fprintf(stderr, "Usage: %s CODE OUTPUT_C [EXECUTED] [--misses FILE]\n", argv[0]);
         return 2;
     }
     size_t size;
@@ -50,6 +57,23 @@ int main(int argc, char **argv)
         for (uint32_t i = 0; i < end; i += 2)
             entries[i] |= trace[i] != 0;
         free(trace);
+    }
+    if (misses) {
+        FILE *file = fopen(misses, "r");
+        char line[64];
+        unsigned pc;
+        while (file && fgets(line, sizeof line, file))
+            if (sscanf(line, "MISS $%6x", &pc) == 1 && !(pc & 1) && pc < end)
+                entries[pc] = 1;
+        int bad = !file || ferror(file);
+        if (file)
+            fclose(file);
+        if (bad) {
+            fprintf(stderr, "%s: cannot read misses\n", misses);
+            free(entries);
+            free(code);
+            return 1;
+        }
     }
     M68kRecomp recomp = {
         .code = code, .end = end, .entries = entries,

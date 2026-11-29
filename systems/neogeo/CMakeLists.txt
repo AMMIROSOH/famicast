@@ -28,10 +28,12 @@ endif()
 add_executable(neogeo_recompile recompile.c)
 target_link_libraries(neogeo_recompile PRIVATE core m68k_templates)
 
-# NAME_headless: neogeo_headless with the set's fixed P ROM recompiled. With
+# NAME (the window) and NAME_headless: the set's fixed P ROM recompiled. With
 # AUTO_HINTS a traced run (a coin at 20 seconds, then the attract and game
-# play) adds the code the vectors do not lead to. Needs the BIOS (neogeo.zip)
-# and any parent zip beside the set.
+# play) adds the code the vectors do not lead to, and NAME.misses (written by
+# the window on quitting) what play found since. With EMBED_ROM the window
+# holds the set and plays without it. Needs the BIOS (neogeo.zip) and any
+# parent zip beside the set.
 function(neogeo_recompile name rom)
     get_filename_component(path "${rom}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
     get_filename_component(folder "${path}" DIRECTORY)
@@ -46,20 +48,36 @@ function(neogeo_recompile name rom)
         set(trace "${GEN_DIR}/${name}.pcs")
         set(trace_env "NEOGEO_EXECUTED=${trace}" NEOGEO_COIN=1200)
     endif()
+    set(embed_env --unset=NEOGEO_EMBED_OUTPUT)
+    set(embedded)
+    if(EMBED_ROM)
+        set(embedded "${GEN_DIR}/${name}_neogeo_rom.c")
+        set(embed_env "NEOGEO_EMBED_OUTPUT=${embedded}")
+    endif()
     file(GLOB archives CONFIGURE_DEPENDS "${folder}/*.zip")
-    add_custom_command(OUTPUT "${code}" ${trace}
-        COMMAND ${CMAKE_COMMAND} -E env "NEOGEO_CODE=${code}" ${trace_env}
+    add_custom_command(OUTPUT "${code}" ${trace} ${embedded}
+        COMMAND ${CMAKE_COMMAND} -E env "NEOGEO_CODE=${code}" ${trace_env} ${embed_env}
                 --unset=NEOGEO_FRAME --unset=NEOGEO_PCM --unset=NEOGEO_YMLOG --unset=NEOGEO_RTC
+                --unset=NEOGEO_STATE_AT
                 $<TARGET_FILE:neogeo_headless> "${folder}" "${set_id}" ${frames}
         DEPENDS neogeo_headless "${path}" ${archives}
         VERBATIM)
+    set(played "${CMAKE_BINARY_DIR}/${name}.misses")
+    if(NOT EXISTS "${played}")
+        file(TOUCH "${played}")
+    endif()
     add_custom_command(OUTPUT "${source}"
-        COMMAND ${CMAKE_COMMAND} -E env $<TARGET_FILE:neogeo_recompile> "${code}" "${source}" ${trace}
-        DEPENDS neogeo_recompile "${code}" ${trace}
+        COMMAND ${CMAKE_COMMAND} -E env $<TARGET_FILE:neogeo_recompile> "${code}" "${source}" ${trace} --misses "${played}"
+        DEPENDS neogeo_recompile "${code}" ${trace} "${played}"
         VERBATIM)
-    add_library(${name}_neogeo_code STATIC "${source}")
+    add_library(${name}_neogeo_code STATIC "${source}" ${embedded})
     target_link_libraries(${name}_neogeo_code PUBLIC neogeocore)
     add_executable(${name}_headless "${CMAKE_SOURCE_DIR}/systems/neogeo/tests/headless.c")
     target_compile_definitions(${name}_headless PRIVATE NEOGEO_HAS_RECOMP)
     target_link_libraries(${name}_headless PRIVATE ${name}_neogeo_code)
+    if(FRONTEND)
+        frontend(${name} neogeo)
+        target_compile_definitions(${name} PRIVATE NEOGEO_HAS_RECOMP $<$<BOOL:${EMBED_ROM}>:NEOGEO_EMBEDDED>)
+        target_link_libraries(${name} PRIVATE ${name}_neogeo_code m68k_misses)
+    endif()
 endfunction()
