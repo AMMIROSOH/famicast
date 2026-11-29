@@ -1,21 +1,25 @@
 # ROMs are copyrighted: never commit them
 roms/
+tests/roms/
 *.nes
 *.fds
 *.zip
 # build outputs
 out/
-build/
+build*/
 /sdl3/
 __pycache__/
 *.pyc
 *.o
 *.exe
+# IDA databases
 *.i64
 *.idb
-tests/roms/
-_site/
+# emulator output written beside ROMs
+*.state
+*.eeprom
+*.misses
+*.ppm
+# site
+_site*/
 site-images/
-site-images.zip
-_site2/
-_site3/
