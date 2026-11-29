@@ -14,6 +14,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+static const char SETTINGS[] =
+    "# bios: a BIOS option of the set, as MAME names it (unibios40, japan, asia, ...),\n"
+    "# or default for MAME's (euro). A recompiled game with its set built in keeps the\n"
+    "# BIOS it was built with.\n"
+    "bios = default\n";
+
+static char bios_name[32];
+
 static NeoMachine machine;
 static RomSet rom;
 static int loaded;
@@ -71,11 +79,21 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
     const RomGame *game = rom_find(neogeo_games, neogeo_game_count, id);
     if (!game)
         return snprintf(error, error_size, "Unknown Neo Geo MAME set: %s", id), 1;
+    unsigned bios = 0;
+    for (unsigned i = 0; *bios_name && !embedded && i < game->bios_count; ++i)
+        if (!strcmp(bios_name, game->bios[i]))
+            bios = i + 1;
+    if (*bios_name && !embedded && !bios) {
+        size_t at = (size_t)snprintf(error, error_size, "neogeo.ini: bios = %s is not an option of %s. Options:", bios_name, id);
+        for (unsigned i = 0; i < game->bios_count && at < error_size; ++i)
+            at += (size_t)snprintf(error + at, error_size - at, " %s", game->bios[i]);
+        return 1;
+    }
 #ifdef NEOGEO_EMBEDDED
     if (embedded && neogeo_open_embedded(&neogeo_embedded, &rom))
         return snprintf(error, error_size, "out of memory"), 1;
 #endif
-    if (!embedded && rom_open(neogeo_games, neogeo_game_count, game, 0, folder, &rom, error, error_size))
+    if (!embedded && rom_open(neogeo_games, neogeo_game_count, game, bios, folder, &rom, error, error_size))
         return 1;
     if (neogeo_machine_init(&machine, &rom)) {
         rom_unload(&rom);
@@ -151,11 +169,17 @@ static const char *halted(char *text, size_t size)
     return text;
 }
 
-static int setting(const char *key, const char *value) { (void)key; (void)value; return 0; }
+static int setting(const char *key, const char *value)
+{
+    if (strcmp(key, "bios") || strlen(value) >= sizeof(bios_name))
+        return 0;
+    snprintf(bios_name, sizeof bios_name, "%s", strcmp(value, "default") ? value : "");
+    return 1;
+}
 static int save(const char *path) { return neogeo_state_save(&machine, path); }
 static int load(const char *path, char *error, size_t size) { return neogeo_state_load(&machine, path, error, size); }
 static const char *key(int code, char *text, size_t size) { (void)code; (void)text; (void)size; return NULL; }
 
 extern const SystemDetector neogeo_detector;
-const System neogeo_system = {&neogeo_detector, "neogeo", "", setting, open_game, reset, frame,
+const System neogeo_system = {&neogeo_detector, "neogeo", SETTINGS, setting, open_game, reset, frame,
                               halted, save, load, key, close_game};
