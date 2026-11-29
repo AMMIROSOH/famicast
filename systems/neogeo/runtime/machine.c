@@ -75,30 +75,44 @@ static void rtc_catch_up(NeoMachine *s)
     }
 }
 
-/* TP and the data output as square waves since the last command. */
-static unsigned rtc_wave(const NeoMachine *s, double hz)
+/* TP and the data output: square waves MAME starts by toggling at once, so
+ * their phase carries over from the level before the command. */
+static unsigned wave_toggles(const NeoWave *w, uint64_t t)
 {
-    uint64_t half = (uint64_t)(CPU_HZ / hz / 2);
-    return (unsigned)((s->cpu.cycles - s->rtc.mode_clock) / (half ? half : 1) & 1);
+    /* exact: a rounded period drifts by whole toggles over a few seconds at 4096 Hz */
+    return w->rate && t >= w->start ? (unsigned)(1 + (t - w->start) * w->rate / (CPU_HZ * 60ull)) : 0;
 }
 
-/* shortcut: shift, time set and time read show 64 Hz on TP instead of keeping the
- * previous rate; upgrade if a BIOS or game times TP across those commands. */
-static unsigned rtc_tp(const NeoMachine *s)
+static unsigned wave_level(const NeoWave *w, uint64_t t) { return (w->base ^ wave_toggles(w, t)) & 1; }
+
+static void wave_start(NeoWave *w, uint64_t t, uint32_t rate)
 {
-    static const double hz[16] = {64, 64, 64, 64, 64, 256, 2048, 4096, 1, 0.1, 1 / 30.0, 1 / 60.0, 64, 64, 64, 64};
-    return rtc_wave(s, hz[s->rtc.mode & 15]);
+    w->base = (uint8_t)wave_level(w, t);
+    w->start = t;
+    w->rate = rate;
 }
+
+static void wave_stop(NeoWave *w, unsigned level)
+{
+    w->rate = 0;
+    w->base = (uint8_t)level;
+}
+
+/* Sets the level, keeping a running wave's schedule (MAME sets m_data_out). */
+static void wave_set(NeoWave *w, uint64_t t, unsigned level) { w->base = (uint8_t)((level ^ wave_toggles(w, t)) & 1); }
+
+static unsigned rtc_tp(const NeoMachine *s) { return wave_level(&s->rtc.tp, s->cpu.cycles); }
 
 static unsigned rtc_data(NeoMachine *s)
 {
     rtc_catch_up(s);
-    return s->rtc.mode == 0 || s->rtc.mode == 3 ? rtc_wave(s, 1) : s->rtc.data_out;
+    return wave_level(&s->rtc.data, s->cpu.cycles);
 }
 
 static void rtc_write(NeoMachine *s, uint8_t v)
 {
     NeoRtc *r = &s->rtc;
+    uint64_t now = s->cpu.cycles;
     rtc_catch_up(s);
     r->data_in = v & 1;
     unsigned clk = v >> 1 & 1, stb = v >> 2 & 1;
@@ -108,17 +122,38 @@ static void rtc_write(NeoMachine *s, uint8_t v)
         if (r->mode == 1) {
             for (int i = 0; i < 6; ++i)
                 r->shift[i] = (uint8_t)(r->shift[i] >> 1 | (i == 5 ? in : r->shift[i + 1] & 1) << 7);
-            r->data_out = r->shift[0] & 1;
+            wave_set(&r->data, now, r->shift[0] & 1);
         }
     }
     if (stb && !r->stb) {
         r->mode = r->shift[6];
-        r->mode_clock = s->cpu.cycles;
-        if (r->mode == 2)
+        switch (r->mode) {
+        case 0:  /* register hold: 1 Hz data out, 64 Hz TP */
+            wave_start(&r->data, now, 2 * 60);
+            wave_start(&r->tp, now, 2 * 64 * 60);
+            break;
+        case 1:
+            wave_stop(&r->data, r->shift[0] & 1);
+            break;
+        case 2:
             memcpy(r->time, r->shift, sizeof(r->time));
-        else if (r->mode == 3)
+            wave_stop(&r->data, r->shift[0] & 1);
+            break;
+        case 3:  /* the uPD4990A pulses data out at 1 Hz */
             memcpy(r->shift, r->time, sizeof(r->time));
-        r->data_out = r->shift[0] & 1;
+            wave_start(&r->data, now, 2 * 60);
+            break;
+        case 4: case 5: case 6: case 7: {
+            static const uint32_t hz[4] = {64, 256, 2048, 4096};
+            wave_start(&r->tp, now, 2 * 60 * hz[r->mode - 4]);
+            break;
+        }
+        case 8: case 9: case 10: case 11: {
+            static const uint32_t seconds[4] = {1, 10, 30, 60};
+            wave_start(&r->tp, now, 2 * 60 / seconds[r->mode - 8]);
+            break;
+        }
+        }
     }
     r->clk = (uint8_t)clk;
     r->stb = (uint8_t)stb;
@@ -264,8 +299,9 @@ static uint16_t unmapped(NeoMachine *s)
 
 static uint16_t video_control(const NeoMachine *s)
 {
-    uint64_t line = (s->cpu.cycles - s->frame_start) / NEOGEO_LINE_CLOCKS;
-    unsigned v = (unsigned)(line < NEOGEO_LINES ? line : NEOGEO_LINES - 1) + 0x100;
+    uint64_t k = (s->cpu.cycles - s->frame_start) / NEOGEO_LINE_CLOCKS;
+    unsigned line = (unsigned)((VBLANK_LINE + (k < NEOGEO_LINES ? k : NEOGEO_LINES - 1)) % NEOGEO_LINES);
+    unsigned v = line + 0x100;
     if (v >= 0x200)
         v -= NEOGEO_LINES;
     return (uint16_t)(v << 7 | (s->anim_counter & 7));
@@ -450,6 +486,9 @@ int neogeo_machine_init(NeoMachine *s, RomSet *rom)
     s->fix = region(rom, "fixed", &s->fix_size);
     s->fix_bios = rom_region(rom, "fixedbios", &s->fix_bios_size);
     s->sprites = region(rom, "sprites", &s->sprite_size);
+    for (s->sprite_mask = 1; s->sprite_mask < s->sprite_size * 2; s->sprite_mask <<= 1)
+        ;
+    --s->sprite_mask;
     s->zoom = rom_region(rom, "spritegen:zoomy", &zoom_size);
     if (!s->bios || s->bios_size < 0x20000 || !s->zoom || zoom_size < 0x10000)
         return -1;
@@ -488,16 +527,23 @@ static void run_until(NeoMachine *s, uint64_t until)
             if (s->irq2_control & IRQ2_AUTOLOAD_REPEAT)
                 arm_display_timer(s, due);
         }
+        if (c->cycles >= s->watchdog_due) {  /* to the instruction: games reset this way, and the calendar sees it */
+            audio_run(s);
+            neogeo_machine_reset(s);
+        }
         m68k_step(c);
     }
 }
 
 void neogeo_machine_frame(NeoMachine *s)
 {
-    for (unsigned line = 0; line < NEOGEO_LINES; ++line) {
-        uint64_t start = s->frame_start + (uint64_t)line * NEOGEO_LINE_CLOCKS;
+    /* Frames run from vblank to vblank, as MAME's screen does from power-on:
+     * games time things against the first vblank. */
+    for (unsigned k = 0; k < NEOGEO_LINES; ++k) {
+        unsigned line = (VBLANK_LINE + k) % NEOGEO_LINES;
+        uint64_t start = s->frame_start + (uint64_t)k * NEOGEO_LINE_CLOCKS;
         run_until(s, start);
-        if (line)
+        if (line && k)
             neogeo_draw_line(s, line - 1);
         neogeo_parse_sprites(s, line);
         if (line == ANIMATION_LINE) {
@@ -522,5 +568,6 @@ void neogeo_machine_frame(NeoMachine *s)
             neogeo_machine_reset(s);
     }
     s->frame_start += NEOGEO_FRAME_CLOCKS;
+    neogeo_draw_line(s, VBLANK_LINE - 1);
     ++s->frames;
 }

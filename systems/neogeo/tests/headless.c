@@ -2,6 +2,8 @@
  * print the final 68000 PC and frame CRC. NEOGEO_FRAME=PATH writes the last
  * frame as a PPM; with NEOGEO_EVERY=N, every Nth frame as PATH.NNNNN.ppm.
  * NEOGEO_COIN=FRAME inserts a coin and presses start a second later.
+ * NEOGEO_RTC="YYYY-MM-DD HH:MM:SS W" (W: 0 for Sunday) sets the calendar, as
+ * MAME takes it from the host clock at start.
  * NEOGEO_PCM=PATH writes the sound as raw signed 16-bit little-endian stereo
  * at 8 MHz / 144 (55,555.6 Hz). NEOGEO_YMLOG=PATH writes every YM2610 port
  * write as 10 bytes: the samples made before it (64-bit little-endian), the
@@ -64,6 +66,18 @@ int main(int argc, char **argv)
     if (!machine || neogeo_machine_init(machine, &rom)) {
         fprintf(stderr, "%s: could not start the machine\n", game->id);
         return 1;
+    }
+    const char *rtc = getenv("NEOGEO_RTC");
+    if (rtc) {
+        unsigned y, mo, d, h, mi, se, w;
+        if (sscanf(rtc, "%u-%u-%u %u:%u:%u %u", &y, &mo, &d, &h, &mi, &se, &w) != 7 || mo < 1 || mo > 12 || w > 6) {
+            fprintf(stderr, "NEOGEO_RTC: expected \"YYYY-MM-DD HH:MM:SS W\"\n");
+            return 2;
+        }
+        unsigned v[6] = {se, mi, h, d, 0, y % 100};
+        for (int i = 0; i < 6; ++i)
+            machine->rtc.time[i] = (uint8_t)(v[i] / 10 << 4 | v[i] % 10);
+        machine->rtc.time[4] = (uint8_t)(mo << 4 | w);
     }
     unsigned frames = (unsigned)strtoul(argv[3], NULL, 10);
     const char *path = getenv("NEOGEO_FRAME"), *every = getenv("NEOGEO_EVERY"), *coin = getenv("NEOGEO_COIN");

@@ -51,13 +51,14 @@ default `SYSTEMS` list or the release yet.
 - **P5, the boot test (done)**: `tools/neogeo_boot.py` runs every game set for
   20 emulated seconds and writes [the compatibility list](docs/compatibility.md).
   With `--mame` it also compares the last frame with MAME's frame of the same
-  number (snapshots from `tools/neogeo_mame_snap.lua`).
+  number (snapshots from `tools/neogeo_mame_snap.lua`, which also records the
+  host time MAME's calendar started from; the probe starts ours there).
   - **Result**: 278 of 282 sets boot. Three need chips MAME lists as undumped,
-    and `mvstemp` stays black, as MAME marks it not working. 27 last frames
-    match MAME pixel for pixel.
-  - **Timing gap**: the other sets show the right screens later than MAME.
-    MAME's first BIOS picture (frame 60) appears at our frame 92, and games add
-    drift of their own.
+    and `mvstemp` stays black, as MAME marks it not working. 269 of the 278
+    last frames match MAME pixel for pixel.
+  - **Not matching**: `irrmaze` (MAME's snapshot includes its artwork), the
+    five `vliner` sets and `kizuna4p` (their special inputs are not done),
+    `pbobbl2n` (two frames ahead after its attract demo starts) and `kof2k4se`.
 - **P6**: the recompiler. Not started.
 
 ## Loading a set

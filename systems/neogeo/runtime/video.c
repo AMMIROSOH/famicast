@@ -86,6 +86,7 @@ void neogeo_parse_sprites(NeoMachine *s, unsigned line)
 /* One sprite pixel from the C ROMs as loaded (C1 and C2 bytes interleaved). */
 static unsigned sprite_pixel(const NeoMachine *s, uint32_t address)
 {
+    address &= s->sprite_mask;
     uint32_t at = ((address & ~0xffu) >> 1) | (((address & 8) ^ 8) << 3) | ((address & 0xf0) >> 2);
     if ((size_t)at + 3 >= s->sprite_size)
         return 0;

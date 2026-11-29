@@ -26,11 +26,19 @@ enum {
 enum { NEOGEO_START1 = 0x01, NEOGEO_SELECT1 = 0x02, NEOGEO_START2 = 0x04, NEOGEO_SELECT2 = 0x08 };
 enum { NEOGEO_COIN1 = 0x01, NEOGEO_COIN2 = 0x02, NEOGEO_SERVICE = 0x04 };
 
+/* A square wave: its level is base flipped by each toggle, the first at start. */
+typedef struct {
+    uint8_t base;
+    uint64_t start;             /* 68000 clock of the first toggle */
+    uint32_t rate;              /* toggles a minute; 0 when stopped */
+} NeoWave;
+
 /* The uPD4990A calendar in serial mode (C0-C2 tied high). */
 typedef struct {
     uint8_t shift[7], time[6];
-    uint8_t mode, data_in, clk, stb, data_out;
-    uint64_t mode_clock, second_clock;
+    uint8_t mode, data_in, clk, stb;
+    NeoWave tp, data;           /* both low and still until the first command */
+    uint64_t second_clock;
 } NeoRtc;
 
 typedef struct {
@@ -39,6 +47,7 @@ typedef struct {
     const RomGame *game;
     const uint8_t *program, *bios, *audio_bios, *audio_rom, *fix, *fix_bios, *sprites, *zoom;
     size_t program_size, bios_size, audio_bios_size, audio_size, fix_size, fix_bios_size, sprite_size;
+    uint32_t sprite_mask;       /* pixel addresses wrap at the sprite ROM's size rounded up to a power of 2 */
 
     uint8_t work[0x10000], sram[0x10000], audio_ram[0x800];
     uint16_t vram[0x8800], palette[0x2000];
@@ -57,7 +66,7 @@ typedef struct {
     uint32_t display_counter;
     uint8_t irq_pending;        /* bit 0 IRQ3 (reset), bit 1 display position, bit 2 vblank */
     uint64_t irq2_due;          /* 68000 clock of the display position interrupt, 0 when off */
-    uint64_t frame_start;       /* 68000 clock of line 0 */
+    uint64_t frame_start;       /* 68000 clock of the frame's first line, 240 (vblank) */
     unsigned line;              /* the line drawn next */
 
     uint64_t watchdog_due;

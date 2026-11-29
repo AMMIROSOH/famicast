@@ -1,6 +1,7 @@
 """Run a bounded headless boot probe for every Neo Geo game set and print
 compatibility.md. With --mame, compare the last frame with MAME's snapshot of
-the same frame (tools/neogeo_mame_snap.lua writes SNAPS/SET/0000.png)."""
+the same frame (tools/neogeo_mame_snap.lua writes SNAPS/SET/0000.png, and
+the time MAME's calendar started from in SNAPS/SET/rtc.txt)."""
 
 import argparse
 import os
@@ -68,6 +69,9 @@ def probe(exe, folder, name, frames, mame):
         last = Path(scratch) / "last.ppm"
         env = {key: value for key, value in os.environ.items() if not key.startswith("NEOGEO_")}
         env.update(NEOGEO_FRAME=str(last), NEOGEO_EVERY=str(frames // 2))
+        rtc = mame / name / "rtc.txt" if mame else None
+        if rtc and rtc.exists():  # MAME's calendar came from the host clock when it ran
+            env["NEOGEO_RTC"] = rtc.read_text().strip()
         try:
             result = subprocess.run([str(exe), str(folder), name, str(frames)], capture_output=True,
                                     text=True, errors="replace", env=env, timeout=300)
