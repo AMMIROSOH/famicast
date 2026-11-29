@@ -111,6 +111,8 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
         return 1;
     if (neogeo_machine_init(&machine, &rom)) {
         rom_unload(&rom);
+        if (embedded && !aes)  /* built from a folder with aes.zip and no neogeo.zip */
+            return snprintf(error, error_size, "%s was built for the AES only: set mode = aes in neogeo.ini", id), 1;
         return snprintf(error, error_size, "%s: could not start the machine. Check %s.zip.", id, aes ? "aes" : "neogeo"), 1;
     }
 #ifdef NEOGEO_HAS_RECOMP
@@ -149,7 +151,10 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
     info->channels = 2;
     info->players = 2;
     snprintf(info->name, sizeof info->name, "%s", game->title);
-    snprintf(info->tag, sizeof info->tag, "%.15s", id);
+    if (aes)  /* the title: "Game (set - AES)" */
+        snprintf(info->tag, sizeof info->tag, "%.9s - AES", id);
+    else
+        snprintf(info->tag, sizeof info->tag, "%.15s", id);
     return 0;
 }
 

@@ -32,8 +32,9 @@ target_link_libraries(neogeorecomp PRIVATE core m68k_templates)
 # AUTO_HINTS a traced run (a coin at 20 seconds, then the attract and game
 # play) adds the code the vectors do not lead to, and NAME.misses (written by
 # the window on quitting) what play found since. With EMBED_ROM the window
-# holds the set and plays without it. Needs the BIOS (neogeo.zip) and any
-# parent zip beside the set.
+# holds the set and plays without it. Needs the BIOS beside the set, with any
+# parent zip: neogeo.zip, and aes.zip for the AES too; with only aes.zip the
+# build runs and keeps the set as an AES (mode = aes).
 function(neogeo_recompile name rom)
     get_filename_component(path "${rom}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
     get_filename_component(folder "${path}" DIRECTORY)
@@ -54,9 +55,13 @@ function(neogeo_recompile name rom)
         set(embedded "${GEN_DIR}/${name}_neogeo_rom.c")
         set(embed_env "NEOGEO_EMBED_OUTPUT=${embedded}")
     endif()
+    set(mode_env --unset=NEOGEO_MODE)
+    if(NOT EXISTS "${folder}/neogeo.zip" AND EXISTS "${folder}/aes.zip")  # an AES-only folder: built for the AES
+        set(mode_env NEOGEO_MODE=aes)
+    endif()
     file(GLOB archives CONFIGURE_DEPENDS "${folder}/*.zip")
     add_custom_command(OUTPUT "${code}" ${trace} ${embedded}
-        COMMAND ${CMAKE_COMMAND} -E env "NEOGEO_CODE=${code}" ${trace_env} ${embed_env}
+        COMMAND ${CMAKE_COMMAND} -E env "NEOGEO_CODE=${code}" ${trace_env} ${embed_env} ${mode_env}
                 --unset=NEOGEO_FRAME --unset=NEOGEO_PCM --unset=NEOGEO_YMLOG --unset=NEOGEO_RTC
                 --unset=NEOGEO_STATE_AT
                 $<TARGET_FILE:neogeo_headless> "${folder}" "${set_id}" ${frames}
