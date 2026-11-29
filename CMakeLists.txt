@@ -172,7 +172,7 @@ if(WERROR)
 endif()
 
 # The systems to build (CI builds the ones a change touches).
-set(SYSTEMS "nes;gb;genesis;atari2600;mastersystem;cps1;cps2;neogeo" CACHE STRING "Systems to build (semicolon-separated): nes, gb, genesis, atari2600, mastersystem (with the Game Gear), cps1, cps2, neogeo")
+set(SYSTEMS "nes;gb;genesis;atari2600;mastersystem;cps1;cps2;neogeo" CACHE STRING "Systems to build (semicolon-separated): nes, gb, genesis, atari2600, mastersystem (with the Game Gear), cps1, cps2, neogeo; atari7800 is opt-in, not in the default list yet")
 # The CPUs they use (cpu/): added once each, before the systems.
 set(CPU_nes 6502)
 set(CPU_gb sm83)
@@ -194,7 +194,7 @@ list(REMOVE_DUPLICATES cpus)
 foreach(cpu IN LISTS cpus)
     add_subdirectory(cpu/${cpu} ${CMAKE_BINARY_DIR}/cpu_${cpu})
 endforeach()
-if(TESTS AND "atari7800" IN_LIST SYSTEMS)
+if(TESTS)  # ctest runs the test programs systems register with add_test
     enable_testing()
 endif()
 foreach(sys IN LISTS SYSTEMS)
