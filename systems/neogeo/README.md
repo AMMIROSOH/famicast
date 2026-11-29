@@ -10,8 +10,24 @@ default `SYSTEMS` list or the release yet.
   including the `neogeo` (MVS) and `aes` BIOS sets and the MV-1/2/4F boards that
   share the MVS BIOS. Each set carries its BIOS options (31 for MVS, 14 for AES)
   and MAME's default.
-- **P2–P6**: video and the machine, the YM2610, the encrypted and protected sets,
-  the boot test, and the recompiler. Not started.
+- **P2, video and the machine (done)**: an MV-1 board with one cartridge slot.
+  - **CPUs**: the 12 MHz 68000 and the 4 MHz Z80 (copies of the shared cores with
+    the `neogeo_` prefix), the BIOS and cartridge vector switch, P ROM banking above
+    1 MiB, and the Z80's four ROM windows.
+  - **Interrupts**: vblank, the display position timer with its three reload
+    modes, the power-on IRQ3, and the watchdog.
+  - **Picture**: 320×224 output. The LSPC draws sprites line by line, with shrink,
+    chaining, flips and auto animation, then the fix layer from the BIOS or the
+    cartridge. The palette has two banks, shadow, and MAME's resistor levels.
+  - **Board**: the Z80 command and reply latches with the NMI gate, the YM2610's
+    timers and status (its sound is P3), the uPD4990A calendar, and the MVS inputs.
+  - **Result**: 184 of the 186 plain cartridges (MAME's `neobase`) reach their
+    title and attract screens, and a coin and Start begin a game. The two others
+    are `ssideki3`, which runs but only drew a black frame at the sampled time, and
+    `mvstemp`, which MAME also marks as not working. Protected and encrypted
+    boards show the BIOS crosshatch until P4.
+- **P3–P6**: the YM2610, the encrypted and protected sets, the boot test, and the
+  recompiler. Not started.
 
 ## Loading a set
 
@@ -29,6 +45,21 @@ build/neogeo/neogeo_rom_check '<ROM-FOLDER>' mslug unibios40  # a named BIOS opt
 ```
 
 It prints each region's size and CRC.
+
+## Running
+
+```powershell
+cmake -S . -B build/neogeo -DFRONTEND=OFF -DSYSTEMS=neogeo -DTESTS=ON
+cmake --build build/neogeo --target neogeo_headless neogeo_machine_test
+$env:NEOGEO_FRAME = 'mslug.ppm'
+build/neogeo/neogeo_headless '<ROM-FOLDER>' mslug 1200   # 20 emulated seconds
+```
+
+The runner prints the final 68000 PC and frame CRC. Set `NEOGEO_FRAME` to a PPM
+path for the last frame. Add `NEOGEO_EVERY=N` to also write every Nth frame as
+`PATH.NNNNN.ppm`. `NEOGEO_COIN=F` inserts a coin at frame F and presses Start one
+second later. An optional fourth argument names a BIOS option. There is no
+window build yet. `neogeo_machine_test` runs a hand-assembled BIOS without ROMs.
 
 ## Auditing a folder
 

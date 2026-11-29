@@ -1,0 +1,86 @@
+/* The Neo Geo MVS (MAME 0.289 snk/neogeo.cpp, neogeo_v.cpp, neogeo_spr.cpp):
+ * a 12 MHz 68000, a 4 MHz Z80 and the LSPC. One cartridge slot (the MV-1,
+ * MAME's neobase), no memory card. */
+#ifndef NEOGEO_MACHINE_H
+#define NEOGEO_MACHINE_H
+
+#include "roms.h"
+#include "m68k_cpu.h"
+#include "z80_cpu.h"
+
+enum {
+    NEOGEO_LINE_CLOCKS = 768,                  /* 68000 clocks: 384 pixels at 6 MHz */
+    NEOGEO_LINES = 264,
+    NEOGEO_FRAME_CLOCKS = NEOGEO_LINE_CLOCKS * NEOGEO_LINES,
+    NEOGEO_WIDTH = 320, NEOGEO_HEIGHT = 224,   /* pixels 28-347 of lines 16-239 */
+};
+
+/* Inputs, active low as the ports read them. */
+enum {
+    NEOGEO_UP = 0x01, NEOGEO_DOWN = 0x02, NEOGEO_LEFT = 0x04, NEOGEO_RIGHT = 0x08,
+    NEOGEO_A = 0x10, NEOGEO_B = 0x20, NEOGEO_C = 0x40, NEOGEO_D = 0x80,
+};
+enum { NEOGEO_START1 = 0x01, NEOGEO_SELECT1 = 0x02, NEOGEO_START2 = 0x04, NEOGEO_SELECT2 = 0x08 };
+enum { NEOGEO_COIN1 = 0x01, NEOGEO_COIN2 = 0x02, NEOGEO_SERVICE = 0x04 };
+
+/* The YM2610's timers and status, until the full chip (P3). */
+typedef struct {
+    uint8_t address[2], regs[0x30];
+    uint8_t flags;              /* bit 0 timer A, bit 1 timer B overflowed */
+    uint64_t a_due, b_due;      /* Z80 T-states of the next overflow, 0 when stopped */
+} NeoYm;
+
+/* The uPD4990A calendar in serial mode (C0-C2 tied high). */
+typedef struct {
+    uint8_t shift[7], time[6];
+    uint8_t mode, data_in, clk, stb, data_out;
+    uint64_t mode_clock, second_clock;
+} NeoRtc;
+
+typedef struct {
+    M68k cpu;
+    Z80 audio;
+    const RomGame *game;
+    const uint8_t *program, *bios, *audio_bios, *audio_rom, *fix, *fix_bios, *sprites, *zoom;
+    size_t program_size, bios_size, audio_bios_size, audio_size, fix_size, fix_bios_size, sprite_size;
+
+    uint8_t work[0x10000], sram[0x10000], audio_ram[0x800];
+    uint16_t vram[0x8800], palette[0x2000];
+    uint32_t pens[0x4000];      /* palette RGB: normal, then shadow */
+    uint32_t bank_base;         /* the 1 MiB of P ROM at 0x200000 */
+    uint32_t audio_bank[4];     /* Z80 0xf000, 0xe000, 0xc000, 0x8000 windows */
+    uint8_t latch;              /* the HC259 system latch */
+    uint8_t sound_command, sound_reply, command_pending, nmi_enabled, nmi_line;
+    uint8_t p1, p2, system, coins;
+    uint16_t test;
+
+    /* LSPC */
+    uint16_t vram_offset, vram_buffer, vram_modulo;
+    uint8_t anim_speed, anim_disabled, anim_counter, anim_frame;
+    uint16_t irq2_control;
+    uint32_t display_counter;
+    uint8_t irq_pending;        /* bit 0 IRQ3 (reset), bit 1 display position, bit 2 vblank */
+    uint64_t irq2_due;          /* 68000 clock of the display position interrupt, 0 when off */
+    uint64_t frame_start;       /* 68000 clock of line 0 */
+    unsigned line;              /* the line drawn next */
+
+    uint64_t watchdog_due;
+    NeoYm ym;
+    NeoRtc rtc;
+    uint32_t frame[NEOGEO_WIDTH * NEOGEO_HEIGHT];
+    unsigned frames;
+} NeoMachine;
+
+/* The set must outlive the machine. */
+int neogeo_machine_init(NeoMachine *machine, const RomSet *rom);
+void neogeo_machine_reset(NeoMachine *machine);
+/* Runs to the end of the current frame (the start of line 0). */
+void neogeo_machine_frame(NeoMachine *machine);
+
+/* video.c */
+void neogeo_palette_write(NeoMachine *machine, unsigned index, uint16_t value);
+void neogeo_draw_line(NeoMachine *machine, unsigned line);
+void neogeo_parse_sprites(NeoMachine *machine, unsigned line);
+void neogeo_vram_write(NeoMachine *machine, unsigned reg, uint16_t value);
+
+#endif
