@@ -214,6 +214,7 @@ if(TESTS)
     set(DETECTOR_mastersystem sms_detector smscore)
     set(DETECTOR_cps1 cps1_detector cps1core)
     set(DETECTOR_cps2 cps2_detector cps2_catalog)
+    set(DETECTOR_neogeo neogeo_detector neogeo_catalog)
     set(text "#include \"detect.h\"
     ")
     set(items "")
@@ -265,17 +266,7 @@ foreach(rom IN LISTS ROMS)
     string(TOLOWER "${stem}" name)
     string(REGEX REPLACE "[^a-z0-9]+" "_" name "${name}")
     string(REGEX REPLACE "^_+|_+$" "" name "${name}")
-    get_filename_component(set_id "${rom}" NAME_WE)
-    set(sys "")
-    if("neogeo" IN_LIST SYSTEMS AND rom MATCHES "\.zip$")  # a Neo Geo set: by its MAME name
-        file(STRINGS ${CMAKE_SOURCE_DIR}/systems/neogeo/runtime/games.c neogeo_set REGEX "^    {\"${set_id}\", \"")
-        if(neogeo_set)
-            set(sys neogeo)
-        endif()
-    endif()
-    if(NOT sys)
-        detect_system("${rom}" sys)  # from the file's bytes, as retrocast does
-    endif()
+    detect_system("${rom}" sys)  # from the file's bytes, as retrocast does
     if(sys STREQUAL "gamegear")
         set(sys mastersystem)  # a mode of the Master System
     endif()

@@ -69,6 +69,12 @@ default `SYSTEMS` list or the release yet.
   - **Not recompiled**: `kof98`, `sbp`, `kof10th` and the `kf2k3bl`/`kf2k3upl`
     bootlegs, whose cartridges change what the 68000 fetches from the fixed ROM.
 
+- **P7, the window (done)**: `retrocast SET.zip` plays a set, with MAME's default
+  BIOS. `neogeo.zip` and any parent ZIP must be in the same folder. A ZIP counts as
+  Neo Geo when it holds any cartridge chip of a set in the table, by CRC and size;
+  `cmake/detect_system.cmake` applies the same rule to `ROMS`. All 283 game ZIPs
+  in a full folder are detected, and `neogeo.zip` and `aes.zip` alone are not. The
+  backup RAM is kept in `SET.nv` beside the set. Save states come in P8.
 ## Loading a set
 
 The shared loader (`core/romset.c`, also used by CPS-2) reads `SET.zip`, then
@@ -101,7 +107,12 @@ path for the last frame. Add `NEOGEO_EVERY=N` to also write every Nth frame as
 second later. `NEOGEO_PCM` writes the sound as raw signed 16-bit little-endian
 stereo at 55,555.6 Hz. `NEOGEO_YMLOG` records every YM2610 port write, with the
 sample it came before, for replaying through another implementation. An optional
-fourth argument names a BIOS option. There is no window build yet.
+fourth argument names a BIOS option.
+
+In the window (`retrocast '<ROM-FOLDER>/mslug.zip'`), the controls are the CPS-2
+layout. Z, X, S and A are the A, B, C and D buttons, Enter is Start, and Right
+Shift inserts a coin. Gamepads use the same layout. Reset (the frontend's reset
+key) resets the 68000 as the board's reset button does.
 
 ### Recompiling and lockstep
 
