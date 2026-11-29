@@ -127,7 +127,10 @@ fourth argument names a BIOS option.
 
 In the window (`retrocast '<ROM-FOLDER>/mslug.zip'`), the controls are the CPS-2
 layout. Z, X, S and A are the A, B, C and D buttons, Enter is Start, and Right
-Shift inserts a coin. Gamepads use the same layout. Reset (the frontend's reset
+Shift inserts a coin. Gamepads use the same layout. To use another BIOS, set
+`bios = unibios40` (a wrong name shows the set's options) in `neogeo.ini` beside
+`retrocast`. `default` is MAME's (`euro`). The Universe BIOS can switch to AES mode
+from its own setup menu (hold A+B+C while it starts). Real AES mode is issue #117. Reset (the frontend's reset
 key) resets the 68000 as the board's reset button does.
 
 ### Recompiling and lockstep
