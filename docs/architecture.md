@@ -205,3 +205,33 @@ TV frame (`tv_frame.c`) and the picture scale together.
    interpreter build.
 7. Frame-hash regression for the recompiled games in a build (NES:
    `tests/nes/test_regression.py`).
+
+## Adding a system
+Every system issue ends with the same phases, after its own emulation
+phases. The system is not done, and joins the default `SYSTEMS`, only when
+all of them are:
+
+1. **Frontend**: the window through `core/frontend/system.h`, input, sound,
+   the game's own saves (EEPROM, NVRAM, memory cards) beside the game file,
+   and a detector `systems/<id>/runtime/detect.c` for `retrocast`.
+2. **Save states**: F2 and F4 (see [Save states](#save-states)), with a test
+   that saves, loads and runs on to the same frame.
+3. **Build contract**: the system uses only the shared build settings, as
+   listed below.
+4. **Release**: in the default `SYSTEMS`, `tools/ci_systems.py`, the release
+   kit, the docs and the site's compatibility data.
+
+The build contract:
+
+- The system adds no `option()` or cache variable of its own. Everything goes
+  through `SYSTEMS`, `ROMS`, `FRONTEND`, `TESTS`, `AUTO_HINTS`,
+  `AUTO_HINTS_FRAMES`, `EMBED_ROM` and `WERROR`
+  (`tests/test_build_contract.py` fails otherwise). To build a system CI
+  leaves out, CI adds it to `SYSTEMS`.
+- `ROMS` takes the game file. `cmake/detect_system.cmake` recognizes it by
+  the same rule as the C detector (`tests/test_detect.py` checks they agree),
+  and `<id>_recompile(name rom)` builds `NAME` (the window) and
+  `NAME_headless`.
+- `AUTO_HINTS` traces the game in the interpreter before recompiling it, and
+  `EMBED_ROM` puts the ROM in the program; both are on by default.
+- `NAME_headless --diff` runs the lockstep diff.
