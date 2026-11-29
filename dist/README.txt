@@ -26,7 +26,7 @@ WHAT IS IN HERE
     Master System, Game Gear   sms_headless        smsrecomp
     CPS-1                      cps1_headless       cps1recomp
     CPS-2                      cps2_headless       cps2recomp
-    Neo Geo MVS                neogeo_headless     neogeorecomp
+    Neo Geo MVS and AES        neogeo_headless     neogeorecomp
 
     *_headless      Plays a game without a window, for scripts and checks
                     (frames to run, pictures, sound, recordings, ...).
@@ -39,6 +39,12 @@ WHAT IS IN HERE
     Keep the set's ZIP and its parents' ZIPs in ROM_FOLDER, with qsound.zip
     (CPS-2) or neogeo.zip (Neo Geo, the BIOS). See kit/systems/cps2/README.md
     and kit/systems/neogeo/README.md for captures and recompiling.
+
+    The Neo Geo also runs as the AES home console: mode = aes in neogeo.ini
+    (beside retrocast), or NEOGEO_MODE=aes for neogeo_headless. It needs aes.zip
+    (the AES BIOS) beside the set, and no neogeo.zip; games save to the memory
+    card, aes.card in the same folder. A recompiled game built from a folder with
+    aes.zip carries the AES BIOS too; with only aes.zip it is built for the AES.
 
   kit/            Everything needed to build a recompiled game into a
                   native program (see below), with SDL3 prebuilt.
