@@ -7,12 +7,14 @@
 #include "roms.h"
 #include "m68k_cpu.h"
 #include "z80_cpu.h"
+#include "ym2610.h"
 
 enum {
     NEOGEO_LINE_CLOCKS = 768,                  /* 68000 clocks: 384 pixels at 6 MHz */
     NEOGEO_LINES = 264,
     NEOGEO_FRAME_CLOCKS = NEOGEO_LINE_CLOCKS * NEOGEO_LINES,
     NEOGEO_WIDTH = 320, NEOGEO_HEIGHT = 224,   /* pixels 28-347 of lines 16-239 */
+    NEOGEO_AUDIO_MAX = 2048,                   /* stereo frames kept: two frames of sound */
 };
 
 /* Inputs, active low as the ports read them. */
@@ -22,13 +24,6 @@ enum {
 };
 enum { NEOGEO_START1 = 0x01, NEOGEO_SELECT1 = 0x02, NEOGEO_START2 = 0x04, NEOGEO_SELECT2 = 0x08 };
 enum { NEOGEO_COIN1 = 0x01, NEOGEO_COIN2 = 0x02, NEOGEO_SERVICE = 0x04 };
-
-/* The YM2610's timers and status, until the full chip (P3). */
-typedef struct {
-    uint8_t address[2], regs[0x30];
-    uint8_t flags;              /* bit 0 timer A, bit 1 timer B overflowed */
-    uint64_t a_due, b_due;      /* Z80 T-states of the next overflow, 0 when stopped */
-} NeoYm;
 
 /* The uPD4990A calendar in serial mode (C0-C2 tied high). */
 typedef struct {
@@ -65,7 +60,14 @@ typedef struct {
     unsigned line;              /* the line drawn next */
 
     uint64_t watchdog_due;
-    NeoYm ym;
+    Ym2610 ym;
+    uint64_t sample_due;        /* Z80 T-state of the next YM2610 sample */
+    int16_t samples[2 * NEOGEO_AUDIO_MAX];
+    unsigned sample_count;      /* stereo frames waiting in samples */
+    uint64_t samples_made;      /* YM2610 samples since power-on */
+    /* Optional: each YM2610 port write, with the samples made before it. */
+    void (*ym_trace)(void *context, uint64_t sample, unsigned port, uint8_t value);
+    void *ym_trace_context;
     NeoRtc rtc;
     uint32_t frame[NEOGEO_WIDTH * NEOGEO_HEIGHT];
     unsigned frames;
@@ -76,6 +78,8 @@ int neogeo_machine_init(NeoMachine *machine, const RomSet *rom);
 void neogeo_machine_reset(NeoMachine *machine);
 /* Runs to the end of the current frame (the start of line 0). */
 void neogeo_machine_frame(NeoMachine *machine);
+/* Moves up to max stereo frames of sound (YM2610 samples, 8 MHz / 144) to out. */
+unsigned neogeo_take_audio(NeoMachine *machine, int16_t *out, unsigned max);
 
 /* video.c */
 void neogeo_palette_write(NeoMachine *machine, unsigned index, uint16_t value);
