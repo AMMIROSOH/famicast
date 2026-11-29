@@ -16,7 +16,9 @@
  * then loads it and runs from there again: the machine must end the same.
  * NEOGEO_EMBED_OUTPUT=PATH writes the loaded set as C, for EMBED_ROM.
  * NEOGEO_MODE=aes runs the set on an AES with the AES BIOS from aes.zip (the
- * BIOS argument is then one of its options); mvs (the default) as MAME does. */
+ * BIOS argument is then one of its options); mvs (the default) as MAME does.
+ * NEOGEO_CARD=PATH inserts an AES memory card, read from PATH when it is there
+ * (2 KiB), written back at the end; without it no card is in, as in MAME. */
 #include "machine.h"
 
 #include <stdio.h>
@@ -237,6 +239,27 @@ int main(int argc, char **argv)
     }
 #endif
     int mismatch = 0;
+    const char *card_path = getenv("NEOGEO_CARD");
+    if (card_path && !aes) {
+        fputs("NEOGEO_CARD: the memory card is the AES's (NEOGEO_MODE=aes)\n", stderr);
+        return 2;
+    }
+    if (card_path) {
+        machine->card_inserted = 1;
+        FILE *card = fopen(card_path, "rb");
+        if (card) {
+            size_t got = fread(machine->card, 1, sizeof(machine->card), card);
+            fclose(card);
+            if (got != sizeof(machine->card)) {
+                fprintf(stderr, "%s: not a 2 KiB memory card\n", card_path);
+                return 1;
+            }
+        }
+        if (reference) {  /* --diff: the same card in both */
+            reference->card_inserted = 1;
+            memcpy(reference->card, machine->card, sizeof(reference->card));
+        }
+    }
     unsigned frames = (unsigned)strtoul(argv[3], NULL, 10);
     const char *path = getenv("NEOGEO_FRAME"), *every = getenv("NEOGEO_EVERY"), *coin = getenv("NEOGEO_COIN");
     unsigned interval = every ? (unsigned)strtoul(every, NULL, 10) : 0;
@@ -330,6 +353,10 @@ replay:
     }
     if (trace_path && write_file(trace_path, machine->executed, machine->code_size)) {
         perror(trace_path);
+        failed = 1;
+    }
+    if (card_path && write_file(card_path, machine->card, sizeof(machine->card))) {
+        perror(card_path);
         failed = 1;
     }
     free(machine->executed);

@@ -23,7 +23,8 @@ static const char SETTINGS[] =
     "# mode: mvs = the arcade board, as MAME runs the sets; aes = the home console,\n"
     "# with the AES BIOS from aes.zip beside the set (then bios is one of its options:\n"
     "# asia, japan, unibios40, ...). The AES has no backup RAM (SET.nv) and keeps its\n"
-    "# own save states (SET.aes.state).\n"
+    "# own save states (SET.aes.state). Games save to the memory card, aes.card beside\n"
+    "# the sets, one card for every game.\n"
     "mode = mvs\n";
 
 static char bios_name[32];
@@ -32,7 +33,7 @@ static int aes_mode;
 static NeoMachine machine;
 static RomSet rom;
 static int loaded;
-static char nv_path[1024];
+static char nv_path[1024], card_path[1024];
 
 static void close_game(void)
 {
@@ -40,6 +41,8 @@ static void close_game(void)
         return;
     if (*nv_path && !SDL_SaveFile(nv_path, machine.sram, sizeof(machine.sram)))
         SDL_Log("%s: %s", nv_path, SDL_GetError());
+    if (*card_path && !SDL_SaveFile(card_path, machine.card, sizeof(machine.card)))
+        SDL_Log("%s: %s", card_path, SDL_GetError());
 #ifdef NEOGEO_HAS_RECOMP
     if (machine.executed) {  /* the code the interpreter ran, for the next build */
         char path[1024];
@@ -119,10 +122,18 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
         SDL_Log("No memory to record the code the interpreter runs");
 #endif
     loaded = 1;
-    if (aes)
-        nv_path[0] = 0;
-    else
+    nv_path[0] = card_path[0] = 0;
+    if (aes) {  /* one memory card for every game, as a player's card holds them all */
+        snprintf(card_path, sizeof card_path, "%s/aes.card", folder);
+        machine.card_inserted = 1;
+        size_t length = 0;
+        void *card = SDL_LoadFile(card_path, &length);
+        if (card && length == sizeof(machine.card))
+            memcpy(machine.card, card, length);
+        SDL_free(card);
+    } else {
         snprintf(nv_path, sizeof nv_path, "%s/%s.nv", folder, id);
+    }
     snprintf(info->state_path, sizeof info->state_path, "%s/%s%s.state", folder, id, aes ? ".aes" : "");
     size_t size = 0;
     void *saved = SDL_LoadFile(nv_path, &size);
