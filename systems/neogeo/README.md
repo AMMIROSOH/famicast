@@ -87,7 +87,7 @@ set ZIP with `retrocast SET.zip`, or run the headless checker with
   writes the code the interpreter ran to `NAME.misses`, and the next build
   recompiles that code too. Neo Geo adds no build options of its own.
 - **P10, the release (done)**: in the default `SYSTEMS`, so `retrocast` opens Neo
-  Geo sets, and `neogeo_headless` and `neogeo_recompile` are in the release
+  Geo sets, and `neogeo_headless` and `neogeorecomp` are in the release
   archives. The site lists the sets (`tools/site_data.py neogeo`).
 ## Loading a set
 

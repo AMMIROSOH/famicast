@@ -7,7 +7,7 @@
 2. retrocast (the window program for every system), the headless programs and
    the recompilers, Release, linked against that SDL3.
 3. Stage: the programs, the recompile kit (this project's CMakeLists.txt, cmake/,
-   core/, cpu/, systems/ and the prebuilt SDL3), README.txt, licenses.
+   core/, cpu/, the released systems/ and the prebuilt SDL3), README.txt, licenses.
 4. Kit check: recompile tiny generated ROMs with the staged kit, as a user
    would, and run the result headless.
 5. Archive: NAME.zip on Windows, NAME.tar.gz elsewhere, in --out.
@@ -15,6 +15,7 @@ Used by .github/workflows/release.yml; needs git, CMake >= 3.20, a C compiler.
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,15 +24,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SDL_TAG = "release-3.4.20"  # as in CMakeLists.txt
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
-KIT_FILES = ["CMakeLists.txt", "cmake", "core", "cpu", "systems"]
 
 
-# The programs in the archive; dist/README.txt and .github/release-notes.md
-# name each (tests/test_release_docs.py).
-PROGRAMS = ("retrocast", "nes_headless", "nesrecomp", "gb_headless", "gbrecomp",
-            "genesis_headless", "mdrecomp", "atari2600_headless", "atari2600recomp",
-            "sms_headless", "smsrecomp", "cps1_headless", "cps1recomp",
-            "cps2_headless", "cps2_recompile", "neogeo_headless", "neogeo_recompile")
+def released_systems():
+    """The default SYSTEMS of CMakeLists.txt: what a release builds and its kit holds
+    (an opt-in system, not in it yet, stays out of both)."""
+    with open(os.path.join(ROOT, "CMakeLists.txt"), encoding="utf-8") as f:
+        return re.search(r'set\(SYSTEMS "([^"]+)" CACHE', f.read()).group(1).split(";")
+
+
+SYSTEMS = released_systems()
+NAMES = {"mastersystem": "sms"}  # a program's name, where it is not the system's
+# Each system's programs are NAME_headless and NAMErecomp. The archive holds
+# them; dist/README.txt and .github/release-notes.md name each
+# (tests/test_release_docs.py).
+PROGRAMS = ("retrocast",) + tuple(NAMES.get(s, s) + suffix for s in SYSTEMS for suffix in ("_headless", "recomp"))
+KIT_FILES = ["CMakeLists.txt", "cmake", "core", "cpu"] + ["systems/" + s for s in SYSTEMS]
+
 
 def run(*cmd, cwd=None):
     print("+", " ".join(cmd), flush=True)
@@ -192,11 +201,11 @@ def main():
     vectors = bytes.fromhex("00fffffc00000100").ljust(256, b"\0")
     with open(cps2_image, "wb") as f:
         f.write(vectors + vectors + bytes.fromhex("702a60fe"))
-    run(os.path.join(stage, "cps2_recompile" + EXE), cps2_image, cps2_source)
+    run(os.path.join(stage, "cps2recomp" + EXE), cps2_image, cps2_source)
     neogeo_code = os.path.join(work, "kit_check_neogeo.p1")  # the fixed P ROM: vectors, then code at $100
     with open(neogeo_code, "wb") as f:
         f.write(bytes.fromhex("0010f30000000100").ljust(0x100, bytes(1)) + bytes.fromhex("702a60fe").ljust(0x100, bytes(1)))
-    run(os.path.join(stage, "neogeo_recompile" + EXE), neogeo_code, os.path.join(work, "kit_check_neogeo.c"))
+    run(os.path.join(stage, "neogeorecomp" + EXE), neogeo_code, os.path.join(work, "kit_check_neogeo.c"))
     cmake_build(kit, kit_build, "-DROMS=" + ";".join((rom, gb_rom, md_rom, atari_rom, sms_rom, gg_rom)))
     run(os.path.join(kit_build, "kit_check_headless" + EXE), "--frames", "30")
     run(os.path.join(stage, "nes_headless" + EXE), rom, "--frames", "30")

@@ -170,7 +170,7 @@ corrects this list where they disagree.
 
 ## D5 · Recompiler
 - [x] 68000 code from the cartridge recompiled (`systems/genesis/recomp/main.c`,
-  `mdrecomp`): one region, the ROM that is always mapped (`md_code_end`:
+  `genesisrecomp`): one region, the ROM that is always mapped (`md_code_end`:
   not the SSF2 banks, not where battery RAM can be switched in); entries
   from the vectors, the interpreter's trace (AUTO_HINTS) and play misses
   (`NAME.misses`); static flow through Bcc, BRA, BSR, DBcc and absolute or

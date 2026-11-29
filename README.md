@@ -26,9 +26,9 @@ own.
 
 ## How it works
 1. Each system has a recompiler (`systems/nes/recomp/` → `nesrecomp`, `systems/gb/recomp/`
-   → `gbrecomp`, `systems/genesis/recomp/` → `mdrecomp`, `systems/mastersystem/recomp/`
+   → `gbrecomp`, `systems/genesis/recomp/` → `genesisrecomp`, `systems/mastersystem/recomp/`
    → `smsrecomp`, also for the Game Gear, `systems/cps1/recomp/` → `cps1recomp`,
-   `systems/cps2/recompile.c` → `cps2_recompile`; C, built and run by CMake). It finds the reachable code and
+   `systems/cps2/recompile.c` → `cps2recomp`; C, built and run by CMake). It finds the reachable code and
    emits one C function per basic block, plus the ROM itself. Before that,
    the build plays the game for a while in the interpreter to find code
    static analysis cannot.
@@ -52,7 +52,7 @@ Windows (x64, arm64), Linux (x64, arm64; glibc 2.35+) and macOS (arm64):
 `retrocast`, which plays a game of any system in the interpreter; per
 system a headless program (`nes_headless`, `gb_headless`, `genesis_headless`,
 `atari2600_headless`, `sms_headless`, `cps1_headless`, `cps2_headless`, `neogeo_headless`) and a recompiler (`nesrecomp`,
-`gbrecomp`, `mdrecomp`, `atari2600recomp`, `smsrecomp`, `cps1recomp`, `cps2_recompile`, `neogeo_recompile`); and a **kit** that recompiles your games
+`gbrecomp`, `genesisrecomp`, `atari2600recomp`, `smsrecomp`, `cps1recomp`, `cps2recomp`, `neogeorecomp`); and a **kit** that recompiles your games
 into native programs with only CMake and a C compiler installed (SDL3 comes
 prebuilt). `README.txt` in the archive explains both. Archives are made by
 `tools/make_release.py` (`.github/workflows/release.yml`: push a tag `v*`

@@ -14,8 +14,8 @@ endif()
 add_executable(cps2_headless tests/rom_check.c)
 target_compile_definitions(cps2_headless PRIVATE CPS2_CHECK_MACHINE)
 target_link_libraries(cps2_headless PRIVATE cps2core)
-add_executable(cps2_recompile recompile.c)
-target_link_libraries(cps2_recompile PRIVATE core m68k_templates)
+add_executable(cps2recomp recompile.c)
+target_link_libraries(cps2recomp PRIVATE core m68k_templates)
 
 if(TESTS)
     add_executable(cps2_machine_test tests/machine_test.c)
@@ -56,8 +56,8 @@ function(cps2_recompile name rom)
         file(TOUCH "${played}")
     endif()
     add_custom_command(OUTPUT "${source}"
-        COMMAND $<TARGET_FILE:cps2_recompile> "${image}" "${source}" ${trace_arg} --misses "${played}"
-        DEPENDS cps2_recompile "${image}" ${trace_arg} "${played}"
+        COMMAND $<TARGET_FILE:cps2recomp> "${image}" "${source}" ${trace_arg} --misses "${played}"
+        DEPENDS cps2recomp "${image}" ${trace_arg} "${played}"
         VERBATIM)
     add_library(${name}_cps2_code STATIC "${source}" ${embedded})
     target_link_libraries(${name}_cps2_code PUBLIC cps2core)

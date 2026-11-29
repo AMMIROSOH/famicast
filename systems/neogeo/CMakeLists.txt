@@ -25,8 +25,8 @@ if(TESTS)
     target_link_libraries(ym2610_test PRIVATE neogeocore)
 endif()
 
-add_executable(neogeo_recompile recompile.c)
-target_link_libraries(neogeo_recompile PRIVATE core m68k_templates)
+add_executable(neogeorecomp recompile.c)
+target_link_libraries(neogeorecomp PRIVATE core m68k_templates)
 
 # NAME (the window) and NAME_headless: the set's fixed P ROM recompiled. With
 # AUTO_HINTS a traced run (a coin at 20 seconds, then the attract and game
@@ -67,8 +67,8 @@ function(neogeo_recompile name rom)
         file(TOUCH "${played}")
     endif()
     add_custom_command(OUTPUT "${source}"
-        COMMAND ${CMAKE_COMMAND} -E env $<TARGET_FILE:neogeo_recompile> "${code}" "${source}" ${trace} --misses "${played}"
-        DEPENDS neogeo_recompile "${code}" ${trace} "${played}"
+        COMMAND ${CMAKE_COMMAND} -E env $<TARGET_FILE:neogeorecomp> "${code}" "${source}" ${trace} --misses "${played}"
+        DEPENDS neogeorecomp "${code}" ${trace} "${played}"
         VERBATIM)
     add_library(${name}_neogeo_code STATIC "${source}" ${embedded})
     target_link_libraries(${name}_neogeo_code PUBLIC neogeocore)
