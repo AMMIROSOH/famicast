@@ -10,10 +10,10 @@ static uint16_t be16(const uint8_t *p)
     return (uint16_t)(p[0] << 8 | p[1]);
 }
 
-int cps2_open_embedded(const Cps2Embedded *embedded, Cps2Rom *rom)
+int cps2_open_embedded(const Cps2Embedded *embedded, RomSet *rom)
 {
-    const Cps2Game *game = cps2_find_game(embedded->id);
-    *rom = (Cps2Rom){0};
+    const RomGame *game = cps2_find_game(embedded->id);
+    *rom = (RomSet){0};
     if (!game)
         return -1;
     rom->regions = calloc(game->count, sizeof(*rom->regions));
@@ -26,7 +26,7 @@ int cps2_open_embedded(const Cps2Embedded *embedded, Cps2Rom *rom)
             continue;
         rom->regions[i] = malloc(size);
         if (!rom->regions[i]) {
-            cps2_unload(rom);
+            rom_unload(rom);
             return -1;
         }
         for (size_t offset = 0; offset < size; offset += CPS2_EMBED_CHUNK) {
@@ -154,16 +154,16 @@ void m68k_aborted(M68k *c, uint32_t a, unsigned fc, unsigned strobe, int write)
 int m68k_iack(M68k *c, int level) { (void)level; c->ipl = 0; return -1; }
 void m68k_reset_out(M68k *c) { (void)c; }
 
-int cps2_machine_init(Cps2Machine *s, const Cps2Rom *rom)
+int cps2_machine_init(Cps2Machine *s, const RomSet *rom)
 {
     memset(s, 0, sizeof(*s));
     const char *board = rom->game->machine;
     s->dead_board = board && (!strcmp(board, "dead_cps2") || !strcmp(board, "dead_cps2comm"));
-    s->program = cps2_region(rom, "maincpu", &s->program_size);
+    s->program = rom_region(rom, "maincpu", &s->program_size);
     if (!s->program || s->program_size < 8 || s->program_size > 0x400000 || s->program_size % 2)
         return -1;
     size_t key_size;
-    const uint8_t *key = cps2_region(rom, "key", &key_size);
+    const uint8_t *key = rom_region(rom, "key", &key_size);
     if (key) {
         if (key_size < 20)
             return -1;

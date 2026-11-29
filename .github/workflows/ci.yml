@@ -46,10 +46,18 @@ jobs:
       - name: Build and check the CPS-2 ROM loader
         run: |
           python -m unittest tests.test_cps2_rom_audit
-          gcc -std=c11 -Wall -Wextra -Werror -Icore -Isystems/cps2/runtime systems/cps2/tests/rom_check.c systems/cps2/runtime/{load,open,games}.c core/{zip,file}.c -o "$RUNNER_TEMP/cps2-rom-check"
+          gcc -std=c11 -Wall -Wextra -Werror -Icore -Isystems/cps2/runtime systems/cps2/tests/rom_check.c systems/cps2/runtime/games.c core/{zip,file,romset}.c -o "$RUNNER_TEMP/cps2-rom-check"
           mkdir "$RUNNER_TEMP/empty-roms"
           if "$RUNNER_TEMP/cps2-rom-check" "$RUNNER_TEMP/empty-roms" ssf2u 2>"$RUNNER_TEMP/cps2-error"; then exit 1; fi
           grep -Fx 'ssf2u maincpu ssfu.03a: missing or damaged chip' "$RUNNER_TEMP/cps2-error"
+      - name: Build and check the shared and Neo Geo ROM loaders
+        run: |
+          python -m unittest tests.test_neogeo_rom_audit
+          gcc -std=c11 -Wall -Wextra -Werror -Icore core/romset_test.c core/{zip,file,romset}.c -o "$RUNNER_TEMP/romset-test"
+          "$RUNNER_TEMP/romset-test"
+          gcc -std=c11 -Wall -Wextra -Werror -Icore -Isystems/neogeo/runtime systems/neogeo/tests/rom_check.c systems/neogeo/runtime/games.c core/{zip,file,romset}.c -o "$RUNNER_TEMP/neogeo-rom-check"
+          if "$RUNNER_TEMP/neogeo-rom-check" "$RUNNER_TEMP/empty-roms" mslug 2>"$RUNNER_TEMP/neogeo-error"; then exit 1; fi
+          grep -Fx 'mslug cslot1:maincpu 201-p1.p1: missing or damaged chip' "$RUNNER_TEMP/neogeo-error"
       - name: Build and check the CPS-2 machine
         run: |
           cmake -S . -B "$RUNNER_TEMP/cps2-build" -DFRONTEND=OFF -DSYSTEMS=cps2 -DTESTS=ON -DWERROR=ON

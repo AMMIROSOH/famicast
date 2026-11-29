@@ -6,11 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-int cps2_sound_from_dsp(Cps2Machine *s, const Cps2Rom *rom, const uint16_t *dsp)
+int cps2_sound_from_dsp(Cps2Machine *s, const RomSet *rom, const uint16_t *dsp)
 {
     size_t program_size, sample_size;
-    const uint8_t *program = cps2_region(rom, "audiocpu", &program_size);
-    const uint8_t *samples = cps2_region(rom, "qsound", &sample_size);
+    const uint8_t *program = rom_region(rom, "audiocpu", &program_size);
+    const uint8_t *samples = rom_region(rom, "qsound", &sample_size);
     if (!program || program_size < 0x14000 || !samples)
         return -1;
     memcpy(s->dsp, dsp, sizeof(s->dsp));
@@ -24,7 +24,7 @@ int cps2_sound_from_dsp(Cps2Machine *s, const Cps2Rom *rom, const uint16_t *dsp)
     return 0;
 }
 
-int cps2_sound_init(Cps2Machine *s, const Cps2Rom *rom, const Zip *archive)
+int cps2_sound_init(Cps2Machine *s, const RomSet *rom, const Zip *archive)
 {
     uint8_t raw[0x6000];
     uint16_t dsp[4096];
@@ -118,7 +118,7 @@ void z80_out(Z80 *z, uint16_t port, uint8_t v) { (void)z; (void)port; (void)v; }
 void z80_idle(Z80 *z, uint16_t a, unsigned n) { (void)z; (void)a; (void)n; }
 uint8_t z80_irq_ack(Z80 *z) { (void)z; return 0xff; }
 
-int cps2_sound_open(Cps2Machine *machine, const Cps2Rom *rom, const char *folder)
+int cps2_sound_open(Cps2Machine *machine, const RomSet *rom, const char *folder)
 {
     size_t capacity = strlen(folder) + sizeof("/qsound.zip");
     char *path = malloc(capacity);

@@ -15,9 +15,9 @@ static unsigned base(const Cps2Machine *s, unsigned reg, unsigned align)
     return ((unsigned)word(s->cps_a + reg) << 8 & 0x3ffff) & ~(align - 1);
 }
 
-int cps2_video_init(Cps2Machine *s, const Cps2Rom *rom)
+int cps2_video_init(Cps2Machine *s, const RomSet *rom)
 {
-    const uint8_t *raw = cps2_region(rom, "gfx", &s->tile_size);
+    const uint8_t *raw = rom_region(rom, "gfx", &s->tile_size);
     if (!raw || !s->tile_size || s->tile_size % 0x200000)
         return -1;
     s->tiles = malloc(s->tile_size);

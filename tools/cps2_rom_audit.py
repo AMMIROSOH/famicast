@@ -11,12 +11,12 @@ TABLE = Path(__file__).resolve().parents[1] / "systems/cps2/runtime/games.c"
 DSP = (0x6000, "d6cf5ef5")
 
 
-def read_table(path):
-    """Read the initializer format emitted by cps2_table.py."""
+def read_table(path, prefix="cps2"):
+    """Read the initializer format emitted by mame_table.py."""
     source = path.read_text(encoding="utf-8")
     arrays = {}
     for name, body in re.findall(
-            r"(?:Cps2Load|Cps2Region|Cps2Game) (\w+)\[\] = \{\n(.*?)^\};",
+            r"(?:RomLoad|RomRegion|RomGame) (\w+)\[\] = \{\n(.*?)^\};",
             source, re.M | re.S):
         rows = []
         for line in body.splitlines():
@@ -26,20 +26,24 @@ def read_table(path):
                               escapechar="\\", strict=True)
             rows.append(row)
         arrays[name] = rows
+    names = {name: re.findall(r'^    "(.*)",$', body, re.M) for name, body in re.findall(
+        r"char \*const (\w+)\[\] = \{\n(.*?)^\};", source, re.M | re.S)}
     games = {}
-    for name, parent, machine, inputs, init, rotation, title, regions, _ in arrays["cps2_games"]:
-        chips = set()
+    for name, parent, machine, inputs, init, rotation, title, regions, _, *bios in arrays[f"{prefix}_games"]:
+        chips, options = set(), {}
         layouts = {}
         for tag, length, erase, entries, _ in arrays[regions]:
             loads = arrays[entries] if entries != "NULL" else []
             layouts[tag] = (length, erase, loads)
-            for chip, crc, length, _, _, _, wiring in loads:
-                if wiring != "CPS2_FILL":
-                    key = None if wiring == "CPS2_UNDUMPED" else (int(length), crc[2:])
-                    chips.add((tag, chip, key))
+            for chip, crc, length, _, _, _, wiring, *option in loads:
+                if wiring not in ("ROM_FILL", "ROM_COPY"):
+                    key = None if wiring == "ROM_UNDUMPED" else (int(length), crc[2:])
+                    target = options.setdefault(int(option[0]), set()) if option and option[0] != "0" else chips
+                    target.add((tag, chip, key))
         games[name] = {"parent": None if parent == "NULL" else parent, "title": title,
                        "machine": machine, "inputs": inputs, "init": init, "rotation": rotation,
-                       "chips": chips, "layouts": layouts}
+                       "chips": chips, "layouts": layouts, "bios_chips": options,
+                       "bios": names.get(bios[0], []) if bios else [], "bios_default": int(bios[2]) if bios else 0}
     return games
 
 
@@ -83,17 +87,25 @@ def inventory(folder, expected, verify):
     return locations, names, nested, errors
 
 
-def audit(games, folder, selected, verify=False):
-    expected = {DSP}
+def required(game):
+    """Chips a set loads: its own and, for BIOS sets, the default option's."""
+    return game["chips"] | game["bios_chips"].get(game["bios_default"], set())
+
+
+def audit(games, folder, selected, verify=False, extra=(DSP,)):
+    """Returns per-set (status, missing), chip locations by key, and unreadable files."""
+    expected = set(extra)
     for name in selected:
-        expected.update(key for _, _, key in games[name]["chips"] if key is not None)
+        expected.update(key for _, _, key in required(games[name]) if key is not None)
+        for chips in games[name]["bios_chips"].values():
+            expected.update(key for _, _, key in chips if key is not None)
     locations, names, nested, errors = inventory(folder, expected, verify)
     results = {}
     for name in selected:
         chain = set(stack(games, name))
         present = name in names or any(name in nested[parent] for parent in chain - {name})
         missing = []
-        for region, chip, key in sorted(games[name]["chips"], key=str):
+        for region, chip, key in sorted(required(games[name]), key=str):
             label = f"{region}/{chip}"
             if key is None:
                 missing.append(f"{label}: undumped in MAME")
@@ -104,7 +116,7 @@ def audit(games, folder, selected, verify=False):
                 missing.append(f"{label}: {key[0]} bytes, CRC {key[1]}{hint}")
         status = "complete" if not missing else "incomplete" if present else "absent"
         results[name] = status, missing
-    return results, "qsound" in locations[DSP], errors
+    return results, locations, errors
 
 
 def main():
@@ -119,7 +131,8 @@ def main():
     selected = args.selected or list(games)
     if unknown := set(selected) - games.keys():
         cli.error(f"unknown set: {', '.join(sorted(unknown))}")
-    results, dsp, errors = audit(games, args.folder, selected, args.verify)
+    results, locations, errors = audit(games, args.folder, selected, args.verify)
+    dsp = "qsound" in locations[DSP]
     print(f"CPS-2 ({'verified bytes' if args.verify else 'ZIP metadata'}): {args.folder}")
     counts = Counter(status for status, _ in results.values())
     print(", ".join(f"{counts[status]} {status}" for status in ("complete", "incomplete", "absent")))

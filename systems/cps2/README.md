@@ -10,8 +10,9 @@ checker with `cps2_headless ROM_FOLDER SET_ID CYCLES`.
   records observable boot progress for 323 sets. `gigaman2` stops at ROM
   loading because its MCU is undumped. Title and gameplay checks cover the
   representative parent and clone in the [verification log](docs/verification-log.md).
-- **Zips**: the shared ZIP reader loads chips by size and CRC and applies
-  the compiled table's wiring, continuations, and fills.
+- **Zips**: the shared ROM-set loader (`core/romset.c`, also used by Neo Geo)
+  loads chips by size and CRC and applies the compiled table's wiring,
+  continuations, and fills.
 - **CPUs**: copies of the shared 68000 and Z80 use the `cps2_` prefix.
   The 68000 reads original ROM bytes for data and the separate decrypted
   stream for opcode fetches.

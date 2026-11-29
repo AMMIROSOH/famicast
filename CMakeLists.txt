@@ -24,7 +24,7 @@ include(cmake/detect_system.cmake)  # detect_system(): which system a ROM is for
 set(NES_DIR ${CMAKE_SOURCE_DIR}/systems/nes)
 
 # Shared by every system: input recordings and the pad bits (core/).
-add_library(core STATIC core/input_log.c core/detect.c core/zip.c core/capture.c core/file.c core/devices/eeprom93c46.c core/audio/fm.c core/audio/qsound.c)
+add_library(core STATIC core/input_log.c core/detect.c core/zip.c core/romset.c core/capture.c core/file.c core/devices/eeprom93c46.c core/audio/fm.c core/audio/qsound.c)
 target_include_directories(core PUBLIC core core/audio core/devices)
 # Instruction templates for the recompilers (build-time tools).
 add_library(recomp_template STATIC core/recomp/template.c)
@@ -172,7 +172,7 @@ if(WERROR)
 endif()
 
 # The systems to build (CI builds the ones a change touches).
-set(SYSTEMS "nes;gb;genesis;atari2600;mastersystem;cps1;cps2" CACHE STRING "Systems to build (semicolon-separated): nes, gb, genesis, atari2600, mastersystem (with the Game Gear), cps1, cps2")
+set(SYSTEMS "nes;gb;genesis;atari2600;mastersystem;cps1;cps2" CACHE STRING "Systems to build (semicolon-separated): nes, gb, genesis, atari2600, mastersystem (with the Game Gear), cps1, cps2, neogeo (not in the default list yet)")
 # The CPUs they use (cpu/): added once each, before the systems.
 set(CPU_nes 6502)
 set(CPU_gb sm83)
@@ -181,14 +181,15 @@ set(CPU_atari2600 6502)
 set(CPU_mastersystem z80)
 set(CPU_cps1 "m68k;z80")
 set(CPU_cps2 "m68k;z80")
+set(CPU_neogeo "")  # P1 is the ROM loader only (issue #68)
 option(CPS2_HEADLESS "Also build CPS-2 when omitted from SYSTEMS" OFF)
 if(CPS2_HEADLESS AND NOT "cps2" IN_LIST SYSTEMS)
     list(APPEND SYSTEMS cps2)
 endif()
 set(cpus "")
 foreach(sys IN LISTS SYSTEMS)
-    if(NOT sys MATCHES "^(nes|gb|genesis|atari2600|mastersystem|cps1|cps2)$")
-        message(FATAL_ERROR "SYSTEMS: unknown system ${sys} (nes, gb, genesis, atari2600, mastersystem, cps1, cps2)")
+    if(NOT sys MATCHES "^(nes|gb|genesis|atari2600|mastersystem|cps1|cps2|neogeo)$")
+        message(FATAL_ERROR "SYSTEMS: unknown system ${sys} (nes, gb, genesis, atari2600, mastersystem, cps1, cps2, neogeo)")
     endif()
     list(APPEND cpus ${CPU_${sys}})
 endforeach()
@@ -201,6 +202,8 @@ foreach(sys IN LISTS SYSTEMS)
 endforeach()
 if(TESTS)
     add_executable(zip_check core/zip_check.c)  # tests/test_zip.py
+    add_executable(romset_test core/romset_test.c)  # core/romset.c: wirings, copies, BIOS options
+    target_link_libraries(romset_test PRIVATE core)
     target_link_libraries(zip_check PRIVATE core)
     # system_detect FILE: the system a file is for, from its bytes (core/detect.h;
     # each system's detector and the library it is in)

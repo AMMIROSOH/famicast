@@ -16,7 +16,7 @@ extern const Cps2Recomp cps2_recomp_program;
 static Cps2Machine *reference;
 static int mismatch;
 
-static int write_embedded(const char *path, const Cps2Rom *rom, const Cps2Machine *machine)
+static int write_embedded(const char *path, const RomSet *rom, const Cps2Machine *machine)
 {
     FILE *file = fopen(path, "wb");
     if (!file)
@@ -58,7 +58,7 @@ static int write_embedded(const char *path, const Cps2Rom *rom, const Cps2Machin
     return fclose(file) || failed ? -1 : 0;
 }
 
-static int open_sound(Cps2Machine *machine, const Cps2Rom *rom, const char *folder)
+static int open_sound(Cps2Machine *machine, const RomSet *rom, const char *folder)
 {
 #ifdef CPS2_EMBEDDED
     if (!folder)
@@ -207,9 +207,9 @@ static int boot_probe(Cps2Machine *machine, uint64_t until)
 }
 #endif
 
-static int check(const Cps2Game *game, const char *folder, uint64_t cycles, int diff)
+static int check(const RomGame *game, const char *folder, uint64_t cycles, int diff)
 {
-    Cps2Rom rom;
+    RomSet rom;
     char error[256];
     int failed;
 #ifdef CPS2_EMBEDDED
@@ -225,7 +225,7 @@ static int check(const Cps2Game *game, const char *folder, uint64_t cycles, int 
     }
     int status;
     for (size_t i = 0; i < game->count; ++i) {
-        const Cps2Region *region = &game->regions[i];
+        const RomRegion *region = &game->regions[i];
         printf("%s %u %08x\n", region->tag, (unsigned)region->size,
                (unsigned)zip_crc32(rom.regions[i], region->size));
     }
@@ -346,7 +346,7 @@ machine_done:
     (void)cycles;
     (void)diff;
 #endif
-    cps2_unload(&rom);
+    rom_unload(&rom);
     return status;
 }
 
@@ -384,7 +384,7 @@ static int check_frames(int argc, char **argv, const char *zip)
         return EXIT_FAILURE;
     memcpy(id, base, id_length);
     id[id_length] = 0;
-    const Cps2Game *game = cps2_find_game(id);
+    const RomGame *game = cps2_find_game(id);
     if (!game) {
         fprintf(stderr, "Unknown CPS-2 MAME set: %s\n", id);
         return EXIT_FAILURE;
@@ -426,7 +426,7 @@ int main(int argc, char **argv)
     valid |= diff;
 #endif
 #endif
-    const Cps2Game *game = valid ? cps2_find_game(argv[2]) : NULL;
+    const RomGame *game = valid ? cps2_find_game(argv[2]) : NULL;
     if (!game) {
         fprintf(stderr, "Usage: %s ROM_FOLDER SET_ID [CYCLES]\n", argv[0]);
         return EXIT_FAILURE;

@@ -1,6 +1,6 @@
 m68k_library(cps2_m68k cps2_)
 z80_library(cps2_z80 cps2_)
-add_library(cps2_catalog STATIC runtime/load.c runtime/open.c runtime/detect.c runtime/games.c)
+add_library(cps2_catalog STATIC runtime/detect.c runtime/games.c)
 target_include_directories(cps2_catalog PUBLIC runtime)
 target_link_libraries(cps2_catalog PUBLIC core)
 add_library(cps2core STATIC runtime/machine.c runtime/video.c runtime/sound.c runtime/state.c runtime/cps2crypt.c)

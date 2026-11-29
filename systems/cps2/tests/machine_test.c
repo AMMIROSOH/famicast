@@ -46,13 +46,13 @@ int main(int argc, char **argv)
         0x60, 0xfe              /* bra.s to itself */
     };
     static uint8_t graphics[0x200000];
-    static const Cps2Region regions[] = {
+    static const RomRegion regions[] = {
         {.tag = "maincpu", .size = sizeof(program)},
         {.tag = "gfx", .size = sizeof(graphics)}
     };
-    static const Cps2Game game = {.id = "test", .regions = regions, .count = 2};
+    static const RomGame game = {.id = "test", .regions = regions, .count = 2};
     uint8_t *bytes[] = {program, graphics};
-    Cps2Rom rom = {.game = &game, .regions = bytes};
+    RomSet rom = {.game = &game, .regions = bytes};
     Cps2Machine *machine = malloc(sizeof(*machine));
     if (!machine || cps2_machine_init(machine, &rom)) {
         free(machine);
@@ -62,7 +62,7 @@ int main(int argc, char **argv)
     m68k_write(&machine->cpu, 0xfffff8, 0x1234, 5, 3);
     int output_ok = m68k_read(&machine->cpu, 0x400008, 5, 3) == 0;
     cps2_machine_destroy(machine);
-    Cps2Game phoenix = game;
+    RomGame phoenix = game;
     phoenix.machine = "dead_cps2comm";
     rom.game = &phoenix;
     if (cps2_machine_init(machine, &rom)) {
@@ -112,7 +112,7 @@ int main(int argc, char **argv)
         ok = ok && !cps2_state_load(machine, &rom, argv[1], error, sizeof(error)) &&
              machine->cpu.cycles == cycles && machine->frame[0] == 0xff0000 &&
              machine->cpu.bus == machine && machine->executed == misses && machine->record_misses;
-        Cps2Game different = phoenix;
+        RomGame different = phoenix;
         different.id = "other";
         rom.game = &different;
         ok = ok && cps2_state_load(machine, &rom, argv[1], error, sizeof(error)) &&
