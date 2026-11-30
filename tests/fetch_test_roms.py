@@ -271,6 +271,29 @@ def fetch_sst_m68k(name):
     return path
 
 
+# SingleStepTests huc6280 (MIT): 2,500 single-instruction tests per HuC6280
+# opcode, generated from Mesen2, with every cycle's bus access. Pinned to a
+# commit; kept in the corpus' own .json.bin form (cpu/huc6280/huc6280_tests.c).
+HUC6280_COMMIT = "4ce378e04e243437e6f74dfe76c3cb7c70e45bf1"
+HUC6280_URL = "https://raw.githubusercontent.com/SingleStepTests/huc6280/%s/v1/%02x.json.bin"
+
+
+def fetch_sst_huc6280(op):
+    """Return the path of one opcode's tests (0-255), downloading them."""
+    path = os.path.join(ROMS, "sst_huc6280", "%02x.bin" % op)
+    if os.path.exists(path):
+        return path
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    req = urllib.request.Request(HUC6280_URL % (HUC6280_COMMIT, op), headers={"User-Agent": "retrocast-tests"})
+    data = urllib.request.urlopen(req, timeout=300).read()
+    if struct.unpack_from("<I", data, 0)[0] != 2500:
+        raise RuntimeError("huc6280 %02x: not 2,500 tests" % op)
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(path + ".tmp", path)
+    return path
+
+
 GB_ROMS_URL = "https://github.com/c-sp/game-boy-test-roms/releases/download/v7.0/game-boy-test-roms-v7.0.zip"
 GB_ROMS_SHA = "b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3832c"
 
@@ -404,4 +427,9 @@ if __name__ == "__main__":
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(8) as ex:
             for p in ex.map(fetch_sst_m68k, M68K_FILES):
+                print(p)
+    if "--sst-huc6280" in sys.argv:  # PC Engine CPU: ~180 MB, kept as downloaded
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(8) as ex:
+            for p in ex.map(fetch_sst_huc6280, range(256)):
                 print(p)
