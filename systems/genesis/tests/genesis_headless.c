@@ -47,6 +47,11 @@ static int same_line(const Md *a, const Md *b) {
 }
 
 int main(int argc, char **argv) {
+    const char *cpu_speed = getenv("GENESIS_CPU_SPEED");  /* cpu_speed, as in the window's ini */
+    if (cpu_speed && !m68k_speed_parse(cpu_speed, &md_cpu_speed)) {
+        fputs("GENESIS_CPU_SPEED: a percent from 100 to 400\n", stderr);
+        return 2;
+    }
     if (argc < 2) {
         fprintf(stderr, "usage: genesis_headless ROM [--frames N]\n");
         return 2;

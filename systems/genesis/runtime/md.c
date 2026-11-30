@@ -240,6 +240,8 @@ uint32_t md_code_end(const Md *m) {
     return end;
 }
 
+unsigned md_cpu_speed = 100, md_cpu_speed_rest;
+
 /* One step of the 68000: a recompiled block when one holds the queued
  * instruction and the interpreter would run it as a plain instruction,
  * else one interpreted step; then the Z80 catches up (the block does that
@@ -253,11 +255,13 @@ static void cpu_step(Md *m) {
     if (f) {
         if (setjmp(c->abort)) md_z80_catch_up(m);  /* an address error ended the block's instruction */
         else f(c);
+        m68k_speed(c, t0, md_cpu_speed, &md_cpu_speed_rest);
         m->cycles_native += c->cycles - t0;
         return;
     }
     if (m->misses && at < md_code_end(m)) m->misses[at >> 1] = 1;
     m68k_step(c);
+    m68k_speed(c, t0, md_cpu_speed, &md_cpu_speed_rest);
     md_z80_catch_up(m);
     m->cycles_interp += c->cycles - t0;
 }

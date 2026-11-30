@@ -45,7 +45,11 @@ East); X, Y, Z are L, X, R (Q, S, W; left shoulder, North, right
 shoulder); Mode is Select. In `genesis.ini`:
 ```
 pad = 6             # 6 = six-button pad, 3 = three-button (a few early games misread a six-button one)
+cpu_speed = 100     # the 68000 in percent of its 7.67 MHz (100 to 400): above 100, less slowdown
 ```
+`cpu_speed` (`GENESIS_CPU_SPEED` for `genesis_headless`) gives busy scenes the
+68000 time they lack on the hardware; the Z80 and the VDP keep their speed, and a
+game timed to the CPU may run wrong.
 The region comes from the game's header (the Americas when allowed, else
 Japan, else Europe at 50 Hz).
 

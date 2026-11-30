@@ -74,6 +74,8 @@ uint8_t *md_battery(Md *m, uint32_t *size);
 /* The console's reset button: the 68000 restarts, the Z80 is held in
  * reset; RAM, VRAM and the cartridge keep their contents. */
 void md_reset(Md *m);
+/* cpu_speed: the 68000 in percent of its real clock (100 = real); the remainder of its clocks */
+extern unsigned md_cpu_speed, md_cpu_speed_rest;
 uint32_t md_rom_hash(const Md *m);  /* FNV-1a of the ROM: a state belongs to one game */
 /* save states: the whole machine and the battery RAM, for this ROM and this build's layout */
 int md_state_save(const Md *m, const char *path);

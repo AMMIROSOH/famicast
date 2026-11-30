@@ -58,6 +58,8 @@ typedef struct {
 /* The ROM must outlive the machine. */
 int cps2_machine_init(Cps2Machine *machine, const RomSet *rom);
 void cps2_machine_destroy(Cps2Machine *machine);
+/* cpu_speed: the 68000 in percent of its real clock (100 = real); the remainder of its clocks */
+extern unsigned cps2_cpu_speed, cps2_cpu_speed_rest;
 int cps2_state_save(const Cps2Machine *machine, const RomSet *rom, const char *path);
 int cps2_state_load(Cps2Machine *machine, const RomSet *rom, const char *path,
                     char *error, size_t error_size);

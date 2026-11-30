@@ -201,6 +201,8 @@ void cps2_machine_destroy(Cps2Machine *s)
     s->tiles = NULL;
 }
 
+unsigned cps2_cpu_speed = 100, cps2_cpu_speed_rest;
+
 static void run_native(M68k *cpu, Cps2RecompFn block)
 {
     if (!setjmp(cpu->abort))
@@ -255,6 +257,7 @@ void cps2_machine_run(Cps2Machine *s, uint64_t until)
         } else {
             m68k_step(cpu);
         }
+        m68k_speed(cpu, before, cps2_cpu_speed, &cps2_cpu_speed_rest);
         if (s->audio_program)
             cps2_sound_run(s);
     }

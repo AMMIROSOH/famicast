@@ -19,11 +19,16 @@
 static const char SETTINGS[] =
     "# pad: 6 = the six-button pad (X, Y, Z, Mode on L, North, R, Select), 3 = the original three-button one\n"
     "# (for the few early games that misread a six-button pad)\n"
-    "pad = 6\n";
+    "pad = 6\n"
+    "\n"
+    "# cpu_speed: the 68000's speed in percent of the real one (100 to 400). Above 100\n"
+    "# busy scenes slow down less; a game timed to the CPU may then run wrong.\n"
+    "cpu_speed = 100\n";
 
 static int six = 1;
 
 static int sys_setting(const char *key, const char *val) {
+    if (!strcmp(key, "cpu_speed")) return m68k_speed_parse(val, &md_cpu_speed);
     if (strcmp(key, "pad")) return 0;
     if (!strcmp(val, "6")) return six = 1, 1;
     if (!strcmp(val, "3")) return six = 0, 1;

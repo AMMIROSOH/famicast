@@ -201,6 +201,13 @@ int main(int argc, char **argv)
             ++failures;
         }
     }
+    unsigned percent = 0;  /* the cpu_speed parser every system uses */
+    if (!m68k_speed_parse("150", &percent) || percent != 150 || m68k_speed_parse("99", &percent) ||
+        m68k_speed_parse("401", &percent) || m68k_speed_parse("", &percent) || m68k_speed_parse("15o", &percent) ||
+        m68k_speed_parse("99999999999", &percent) || percent != 150) {
+        puts("FAIL cpu_speed parser");
+        ++failures;
+    }
     if (loops[1] < loops[0] * 19 / 10 || loops[1] > loops[0] * 21 / 10) {
         printf("FAIL cpu_speed 200%%: %u loops, %u at 100%%\n", (unsigned)loops[1], (unsigned)loops[0]);
         ++failures;

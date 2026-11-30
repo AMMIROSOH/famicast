@@ -219,11 +219,8 @@ static int setting(const char *key, const char *value)
 {
     if (!strcmp(key, "mode") && (!strcmp(value, "mvs") || !strcmp(value, "aes")))
         return aes_mode = !strcmp(value, "aes"), 1;
-    if (!strcmp(key, "cpu_speed")) {
-        char *end;
-        long percent = strtol(value, &end, 10);
-        return *end || percent < 100 || percent > 400 ? 0 : (cpu_speed = (unsigned)percent, 1);
-    }
+    if (!strcmp(key, "cpu_speed"))
+        return m68k_speed_parse(value, &cpu_speed);
     if (strcmp(key, "bios") || strlen(value) >= sizeof(bios_name))
         return 0;
     snprintf(bios_name, sizeof bios_name, "%s", strcmp(value, "default") ? value : "");

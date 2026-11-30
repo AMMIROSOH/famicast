@@ -211,6 +211,8 @@ typedef struct Cps1 {
 
 void cps1_init(Cps1 *s, const Cps1Rom *r);  /* with cps1_recomp_program */
 void cps1_init_with(Cps1 *s, const Cps1Rom *r, const Cps1RecompProgram *p);
+/* cpu_speed: the 68000 in percent of its real clock (100 = real); the remainder of its clocks */
+extern unsigned cps1_cpu_speed, cps1_cpu_speed_rest;
 void cps1_frame(Cps1 *s);       /* 262 lines; the picture is left in s->frame */
 void cps1_line(Cps1 *s);        /* one of them (s->line: the next, 262 after the last) */
 /* Players 0-3: buttons 1-3 = B, A, X; Start; Select = coin; Street Fighter

@@ -105,8 +105,10 @@ Knights of the Round, Warriors of Fate, Cadillacs and Dinosaurs, Final
 Fight 30th Anniversary) and a fourth (Captain Commando, the Slam Masters
 games) play on the third and fourth gamepad, in the order they are
 connected. A recording of such a game keeps all four pads
-(`--record`, version 3). `cps1.ini` next to `retrocast` has no CPS-1 settings yet (the
-DIP switches keep each game's defaults).
+(`--record`, version 3). In `cps1.ini` next to `retrocast`, `cpu_speed = 150`
+(100 to 400 percent; `CPS1_CPU_SPEED` for `cps1_headless`) runs the 68000 faster
+than the real one, against the slowdown in busy scenes; a game timed to the CPU
+may then run wrong. The DIP switches keep each game's defaults.
 
 ## Running
 `retrocast GAME.zip` plays it. `cps1_headless GAME.zip [--frames N]

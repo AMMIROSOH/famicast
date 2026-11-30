@@ -86,4 +86,25 @@ void m68k_reset(M68k *c);
 /* One instruction (or an exception, or an interrupt, or 4 clocks stopped). */
 void m68k_step(M68k *c);
 
+/* cpu_speed: the clocks run since before cost 100/percent of the machine's time,
+ * a faster 68000; rest keeps the remainder (below percent). Under 101: unchanged. */
+static inline void m68k_speed(M68k *c, uint64_t before, unsigned percent, unsigned *rest)
+{
+    if (percent <= 100)
+        return;
+    uint64_t scaled = (c->cycles - before) * 100 + *rest;
+    c->cycles = before + scaled / percent;
+    *rest = (unsigned)(scaled % percent);
+}
+
+/* A cpu_speed setting's value, 100 to 400 percent: 1 and *percent set, or 0. */
+static inline int m68k_speed_parse(const char *text, unsigned *percent)
+{
+    unsigned value = 0;
+    for (const char *p = text; *p; ++p)
+        if (*p < '0' || *p > '9' || (value = value * 10 + (unsigned)(*p - '0')) > 400)
+            return 0;
+    return *text && value >= 100 ? (*percent = value, 1) : 0;
+}
+
 #endif
