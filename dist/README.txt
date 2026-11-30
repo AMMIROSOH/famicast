@@ -69,7 +69,8 @@ F10 = TV frame, F11 or Alt+Enter = fullscreen, Esc = the menu (the game
 pauses: resume, save and load state, reset, quit; the settings, saved to
 the .ini at once).
 Gamepads work too: players 1-4 in the order connected (3 and 4 in the
-CPS-1 games that have them).
+CPS-1 games that have them). Select+Start opens the menu: the D-pad
+moves, A changes or does, B or Start goes back, L and R switch tabs.
 Genesis pad: A, B, C = keyboard A, Z, X (gamepad West, South, East);
 X, Y, Z = Q, S, W (left shoulder, North, right shoulder); Mode = Right Shift.
 Master System pad: button 1 = Z, button 2 = X, Pause = Enter.

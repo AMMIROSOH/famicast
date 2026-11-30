@@ -11,7 +11,8 @@
  * Keyboard (player 1): arrows, X = A, Z = B, S = X, A = Y, Q = L, W = R,
  * Enter = Start, Right Shift = Select (each system reads the buttons its
  * pad has), F5 = reset, Esc = the menu (menu.h: the game pauses; resume,
- * states, reset, quit). F2 = save state, F4 = load state,
+ * states, reset, quit, settings; on a gamepad Select+Start, then the D-pad,
+ * A, B or Start = back, L/R = tabs). F2 = save state, F4 = load state,
  * F10 = TV frame on/off, F11 or Alt+Enter = fullscreen on/off; other keys
  * go to the system (NES: F6 = next disk side).
  * Settings: <program>.ini next to the program (settings.c); in retrocast
@@ -268,6 +269,34 @@ static const System *pick_system(const char *rom_path, const char *wanted, char 
     return system_list[k];
 }
 
+/* A gamepad button as the menu's key (0: none). Closed, Select+Start opens
+ * it; open: the D-pad moves, A changes or does, B or Start goes back, L and R
+ * switch tabs. A and B as the pad labels them (Xbox: A South; Nintendo: A
+ * East; PlayStation: Cross, Circle); a pad SDL does not know: South, East. */
+static SDL_Keycode pad_menu_key(const SDL_GamepadButtonEvent *b, int open) {
+    SDL_Gamepad *g = SDL_GetGamepadFromID(b->which);
+    if (!open)
+        return g && ((b->button == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) ||
+                     (b->button == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)))
+                   ? SDLK_ESCAPE : 0;
+    switch (g ? SDL_GetGamepadButtonLabel(g, (SDL_GamepadButton)b->button) : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN) {
+    case SDL_GAMEPAD_BUTTON_LABEL_A: case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return SDLK_RETURN;
+    case SDL_GAMEPAD_BUTTON_LABEL_B: case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return SDLK_ESCAPE;
+    default: break;
+    }
+    switch (b->button) {
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return SDLK_UP;
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return SDLK_DOWN;
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return SDLK_LEFT;
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return SDLK_RIGHT;
+    case SDL_GAMEPAD_BUTTON_SOUTH: return SDLK_RETURN;
+    case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_START: return SDLK_ESCAPE;
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return SDLK_Q;
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return SDLK_E;
+    default: return 0;
+    }
+}
+
 /* Save or load the state (F2, F4, the menu): what happened, in text. */
 static const char *state(Emu *u, int load, char *text, size_t size) {
     char err[128];
@@ -375,15 +404,19 @@ int main(int argc, char **argv) {
         return 1;
     }
     static uint32_t fb[MAX_W * MAX_H];
-    Menu menu = {.heading = heading, .system_name = sys->detector->name, .system = sys->settings, .ini = ini_path};
+    Menu menu = {.heading = heading, .system_name = sys->detector->name, .system = sys->settings, .ini = ini_path,
+                 .choices_now = sys->choices_now};
     int running = 1, menu_hold = 0;
     while (running && !SDL_GetAtomicInt(&emu.done)) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) running = 0;
-            if (e.type == SDL_EVENT_KEY_DOWN && (e.key.key == SDLK_ESCAPE || menu.open)) {
-                MenuAction act = e.key.key == SDLK_ESCAPE ? (menu.open ? MENU_RESUME : MENU_NONE) : menu_key(&menu, e.key.key);
-                if (e.key.key == SDLK_ESCAPE && !menu.open) {  /* open: the game pauses, its sound too */
+            /* the menu's keys: the keyboard's, or a gamepad's buttons as keys */
+            SDL_Keycode code = e.type == SDL_EVENT_KEY_DOWN ? e.key.key
+                             : e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? pad_menu_key(&e.gbutton, menu.open) : 0;
+            if (code && (code == SDLK_ESCAPE || menu.open)) {
+                MenuAction act = code == SDLK_ESCAPE ? (menu.open ? MENU_RESUME : MENU_NONE) : menu_key(&menu, code);
+                if (code == SDLK_ESCAPE && !menu.open) {  /* open: the game pauses, its sound too */
                     menu_show(&menu);
                     SDL_SetAtomicInt(&emu.paused, 1);
                     if (audio) SDL_PauseAudioStreamDevice(audio);
@@ -392,7 +425,7 @@ int main(int argc, char **argv) {
                 if (act == MENU_SAVE || act == MENU_LOAD)
                     SDL_strlcpy(menu.status, state(&emu, act == MENU_LOAD, text, sizeof text), sizeof menu.status);
                 if (act == MENU_RESET) SDL_SetAtomicInt(&emu.reset, 1);
-                if (act == MENU_SET) {  /* a live setting: the window's here, the system's by its setting() */
+                if (act == MENU_SET) {  /* the window's here, the system's by its setting() (live or for the next open) */
                     const char *key = menu.changed->key, *value = menu.changed_value;
                     int on = 0;
                     if (!strcmp(key, "scale")) cfg.scale = !strcmp(value, "integer") ? SCALE_INTEGER : !strcmp(value, "stretch") ? SCALE_STRETCH : SCALE_FIT;
@@ -400,9 +433,10 @@ int main(int argc, char **argv) {
                     else if (!strcmp(key, "tv_frame") && settings_bool(value, &on)) {
                         if (frame_tex) SDL_DestroyTexture(frame_tex), frame_tex = NULL;
                         if (on) frame_tex = make_tv_frame(ren, width, lines);
-                    } else {
+                    } else if (strcmp(key, "aspect") && strcmp(key, "window_scale")) {  /* not the window's: the system's */
                         SDL_LockMutex(emu.lock);
                         sys->setting(key, value);
+                        menu_refresh(&menu);  /* one setting may change what another can take */
                         SDL_UnlockMutex(emu.lock);
                     }
                 }
@@ -412,7 +446,8 @@ int main(int argc, char **argv) {
                     SDL_SetAtomicInt(&emu.paused, 0);
                     if (audio) SDL_ResumeAudioStreamDevice(audio);
                 }
-                if (e.key.key != SDLK_F11 && !(e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT))) continue;
+                if (e.type != SDL_EVENT_KEY_DOWN || (e.key.key != SDLK_F11 && !(e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT))))
+                    continue;
             }
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
                 const char *msg = NULL;
@@ -436,12 +471,13 @@ int main(int argc, char **argv) {
             }
             gamepad_event(&e);
         }
-        /* after the menu, the keys still held (Enter on Resume) stay from the game until let go */
-        menu_hold = menu.open || (menu_hold && keyboard_buttons());
-        SDL_SetAtomicInt(&emu.pads, (int)(input_clean(menu_hold ? 0 : keyboard_buttons() | gamepad_buttons(gamepads[0])) |
-                                          (unsigned)input_clean(gamepad_buttons(gamepads[1])) << 16));
-        SDL_SetAtomicInt(&emu.pads34, (int)(input_clean(gamepad_buttons(gamepads[2])) |
-                                            (unsigned)input_clean(gamepad_buttons(gamepads[3])) << 16));
+        /* after the menu, the buttons still held (Enter on Resume, B to go back) stay from the game until let go */
+        uint16_t pad[4] = {keyboard_buttons() | gamepad_buttons(gamepads[0]), gamepad_buttons(gamepads[1]),
+                           gamepad_buttons(gamepads[2]), gamepad_buttons(gamepads[3])};
+        menu_hold = menu.open || (menu_hold && (pad[0] | pad[1] | pad[2] | pad[3]));
+        if (menu_hold) pad[0] = pad[1] = pad[2] = pad[3] = 0;
+        SDL_SetAtomicInt(&emu.pads, (int)(input_clean(pad[0]) | (unsigned)input_clean(pad[1]) << 16));
+        SDL_SetAtomicInt(&emu.pads34, (int)(input_clean(pad[2]) | (unsigned)input_clean(pad[3]) << 16));
 
         SDL_LockMutex(emu.lock);
         const int fresh = emu.fb_new;

@@ -242,4 +242,4 @@ static const char *key(int code, char *text, size_t size)
 
 extern const SystemDetector cps2_detector;
 const System cps2_system = {&cps2_detector, "cps2", SETTINGS, setting, open_game, reset, frame,
-                            halted, save, load, key, close_game};
+                            halted, save, load, key, close_game, NULL};

@@ -15,7 +15,7 @@
 #include <string.h>
 
 static const SettingOption SETTINGS[] = {
-    {"bios", NULL, NULL, "default",
+    {"bios", "BIOS", NULL, "default",
      "A BIOS option of the set, as MAME names it (unibios40, japan, asia, ...),\n"
      "or default for MAME's (euro). A recompiled game with its set built in keeps\n"
      "the BIOS it was built with (with mode = aes, the AES's default, built in\n"
@@ -35,6 +35,9 @@ static int aes_mode;
 static unsigned cpu_speed = 100;
 
 static NeoMachine machine;
+static const RomGame *opened;  /* the game open, its folder and whether built in: the menu's values */
+static char opened_folder[1024];
+static int opened_embedded;
 static RomSet rom;
 static int loaded;
 static char nv_path[1024], card_path[1024];
@@ -140,6 +143,8 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
         return snprintf(error, error_size, "%s: the folder's path is too long for its saves", id), 1;
     }
     loaded = 1;
+    opened = game, opened_embedded = embedded;
+    snprintf(opened_folder, sizeof opened_folder, "%s", folder);
     machine.overclock = cpu_speed;
     if (aes)  /* the AES keeps no SET.nv, the MVS no card */
         nv_path[0] = 0;
@@ -226,10 +231,54 @@ static int setting(const char *key, const char *value)
     snprintf(bios_name, sizeof bios_name, "%s", strcmp(value, "default") ? value : "");
     return 1;
 }
+static int neogeo_embedded_has_aes(void)
+{
+#ifdef NEOGEO_EMBEDDED
+    return neogeo_embedded.aes_bios != NULL;
+#else
+    return 0;
+#endif
+}
+
+/* The menu's values for this game: its BIOS options (the AES's in AES mode),
+ * and the consoles whose BIOS is beside the set. */
+static const char *choices_now(const char *key, char *buf, size_t size, char *why, size_t why_size)
+{
+    if (!opened)
+        return NULL;
+    if (!strcmp(key, "bios")) {
+        if (opened_embedded)  /* the set's default option, built in when the program was built; the file's bios is not read */
+            return snprintf(why, why_size, "Built into this program with its set"), "default=Built in";
+        const RomGame *board = aes_mode ? neogeo_aes_bios() : opened;
+        size_t at = (size_t)snprintf(buf, size, "default=Default");
+        if (board->bios_default)
+            at += (size_t)snprintf(buf + at, size - at, " (%s)", board->bios[board->bios_default - 1]);
+        for (unsigned i = 0; i < board->bios_count && at < size; ++i)
+            at += (size_t)snprintf(buf + at, size - at, "|%s", board->bios[i]);
+        return buf;
+    }
+    if (!strcmp(key, "mode")) {
+        char path[1100];
+        snprintf(path, sizeof path, "%s/neogeo.zip", opened_folder);
+        int mvs = opened_embedded || SDL_GetPathInfo(path, NULL);
+        snprintf(path, sizeof path, "%s/aes.zip", opened_folder);
+        int aes = opened_embedded ? neogeo_embedded_has_aes() : SDL_GetPathInfo(path, NULL);
+        if (!aes)
+            snprintf(why, why_size, opened_embedded ? "Built without aes.zip" : "No aes.zip beside the set");
+        else if (!mvs)
+            snprintf(why, why_size, "No neogeo.zip beside the set");
+        if (!(mvs && aes))  /* one console: the one running */
+            return snprintf(buf, size, aes_mode ? "aes=AES (home)" : "mvs=MVS (arcade)"), buf;
+        snprintf(buf, size, "mvs=MVS (arcade)|aes=AES (home)");
+        return buf;
+    }
+    return NULL;
+}
+
 static int save(const char *path) { return neogeo_state_save(&machine, path); }
 static int load(const char *path, char *error, size_t size) { return neogeo_state_load(&machine, path, error, size); }
 static const char *key(int code, char *text, size_t size) { (void)code; (void)text; (void)size; return NULL; }
 
 extern const SystemDetector neogeo_detector;
 const System neogeo_system = {&neogeo_detector, "neogeo", SETTINGS, setting, open_game, reset, frame,
-                              halted, save, load, key, close_game};
+                              halted, save, load, key, close_game, choices_now};

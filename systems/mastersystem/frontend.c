@@ -128,7 +128,7 @@ static void sys_close(void) {
 
 extern const SystemDetector sms_detector, gg_detector;
 const System mastersystem_system = {&sms_detector, APP_NAME, SETTINGS, sys_setting, sys_open, sys_reset, sys_frame,
-                                    sys_halted, sys_state_save, sys_state_load, sys_key, sys_close};
+                                    sys_halted, sys_state_save, sys_state_load, sys_key, sys_close, NULL};
 /* settings in gamegear.ini; only in retrocast (a recompiled game has one system) */
 const System gamegear_system = {&gg_detector, "gamegear", SETTINGS, sys_setting, gg_open, sys_reset, sys_frame,
-                                sys_halted, sys_state_save, sys_state_load, sys_key, sys_close};
+                                sys_halted, sys_state_save, sys_state_load, sys_key, sys_close, NULL};

@@ -174,11 +174,27 @@ static int same(const char *a, const char *b) {
     return !SDL_strcmp(a, b) || (settings_bool(a, &x) && settings_bool(b, &y) && x == y);
 }
 
-static int index_of(const SettingOption *o, const char *current) {
+static int index_of(const char *choices, const char *current) {
     char value[MENU_VALUE], name[64];
-    for (int i = 0; choice(o->choices, i, value, sizeof value, name, sizeof name); i++)
+    for (int i = 0; choice(choices, i, value, sizeof value, name, sizeof name); i++)
         if (same(value, current)) return i;
     return -1;
+}
+
+/* A row's values now: the system's for this game and its files (choices_now),
+ * else the table's. "": none now (why says why). NULL: the setting has none. */
+static const char *values_now(Menu *m, int list, int row, const SettingOption *o) {
+    char *buf = m->now[list][row], *why = m->why[list][row];
+    why[0] = 0;
+    const char *now = list == 0 && m->choices_now ? m->choices_now(o->key, buf, MENU_CHOICES, why, MENU_WHY) : NULL;
+    if (now && now != buf) SDL_strlcpy(buf, now, MENU_CHOICES);
+    if (!now && o->choices) SDL_strlcpy(buf, o->choices, MENU_CHOICES);
+    return now || o->choices ? buf : NULL;
+}
+
+void menu_refresh(Menu *m) {
+    for (int list = 0; list < 2; list++)
+        for (int row = 0; row < m->count[list]; row++) values_now(m, list, row, option_at(m, list, row));
 }
 
 void menu_show(Menu *m) {
@@ -188,9 +204,11 @@ void menu_show(Menu *m) {
         const SettingOption *o = table_of(m, list);
         m->count[list] = 0;
         for (int i = 0; o && o[i].key && m->count[list] < MENU_OPTIONS; i++) {
-            if (!o[i].label || !o[i].choices) continue;
-            int row = m->count[list]++;
+            if (!o[i].label) continue;
+            int row = m->count[list];
             m->index[list][row] = i;
+            if (!values_now(m, list, row, &o[i])) continue;  /* free text only: the file's */
+            m->count[list]++;
             if (!settings_value(m->ini, m->system, o[i].key, m->value[list][row], MENU_VALUE)) m->value[list][row][0] = 0;
         }
     }
@@ -211,12 +229,17 @@ MenuAction menu_key(Menu *m, SDL_Keycode key) {
 
     /* the next or the last value, written to the file */
     const SettingOption *o = option_at(m, list, *line);
+    const char *choices = m->now[list][*line];
     char *current = m->value[list][*line], value[MENU_VALUE], name[64];
     int count = 0;
-    while (choice(o->choices, count, value, sizeof value, name, sizeof name)) count++;
-    int at = index_of(o, current);
+    while (choice(choices, count, value, sizeof value, name, sizeof name)) count++;
+    if (count < 2) {  /* nothing to choose from now: why */
+        SDL_snprintf(m->status, sizeof m->status, "%s: %s", o->label, m->why[list][*line][0] ? m->why[list][*line] : "no other value now");
+        return MENU_NONE;
+    }
+    int at = index_of(choices, current);
     at = at < 0 ? 0 : (at + (key == SDLK_LEFT ? count - 1 : 1)) % count;
-    choice(o->choices, at, value, sizeof value, name, sizeof name);
+    choice(choices, at, value, sizeof value, name, sizeof name);
     if (settings_set(m->ini, m->system, o->key, value)) {
         SDL_snprintf(m->status, sizeof m->status, "Could not write %s", m->ini);
         return MENU_NONE;
@@ -224,12 +247,8 @@ MenuAction menu_key(Menu *m, SDL_Keycode key) {
     SDL_strlcpy(current, value, MENU_VALUE);
     m->changed = o;
     SDL_strlcpy(m->changed_value, value, sizeof m->changed_value);
-    if (o->live) {
-        SDL_snprintf(m->status, sizeof m->status, "%s: %s", o->label, name);
-        return MENU_SET;
-    }
-    SDL_snprintf(m->status, sizeof m->status, "%s: %s, when the game is opened again", o->label, name);
-    return MENU_NONE;
+    SDL_snprintf(m->status, sizeof m->status, o->live ? "%s: %s" : "%s: %s, when the game is opened again", o->label, name);
+    return MENU_SET;
 }
 
 void menu_draw(Menu *m, SDL_Renderer *ren) {
@@ -308,16 +327,19 @@ void menu_draw(Menu *m, SDL_Renderer *ren) {
             continue;
         }
         const SettingOption *o = option_at(m, list, i);
-        draw(&text, ren, box.x + pad, ty, o->label, c);
+        const char *choices = m->now[list][i];
         char value[MENU_VALUE], name[64], shown[80];
+        const int fixed = !choice(choices, 1, value, sizeof value, name, sizeof name);  /* one value or none: dimmed */
+        const SDL_Color c2 = fixed ? dim : c;
+        draw(&text, ren, box.x + pad, ty, o->label, c2);
         const char *current = m->value[list][i];
-        int at = index_of(o, current);
-        if (at >= 0) choice(o->choices, at, value, sizeof value, name, sizeof name);
+        int at = fixed && choice(choices, 0, value, sizeof value, name, sizeof name) ? 0 : index_of(choices, current);
+        if (at >= 0) choice(choices, at, value, sizeof value, name, sizeof name);  /* one value: that one, whatever the file says */
         else SDL_strlcpy(name, current, sizeof name);  /* a value only the file has: as written */
-        SDL_snprintf(shown, sizeof shown, i == *line ? "<  %s  >" : "%s", name);
+        SDL_snprintf(shown, sizeof shown, i == *line && !fixed ? "<  %s  >" : "%s", name);
         const float room = list_w - width_of(&text, o->label) - lh * 0.5f;  /* no room beside the label: smaller */
         Font *vf = width_of(&text, shown) <= room ? &text : &small;
-        draw(vf, ren, box.x + pad + list_w - width_of(vf, shown), ty + (vf == &small ? lh * 0.08f : 0), shown, c);
+        draw(vf, ren, box.x + pad + list_w - width_of(vf, shown), ty + (vf == &small ? lh * 0.08f : 0), shown, c2);
     }
     if (count > rows) {  /* the scroll bar */
         const float bx = box.x + pad + list_w + lh * 0.25f, track = rows * lh;
@@ -326,8 +348,11 @@ void menu_draw(Menu *m, SDL_Renderer *ren) {
         SDL_SetRenderDrawColor(ren, 255, 210, 80, 200);
         SDL_RenderFillRect(ren, &(SDL_FRect){bx, first + track * *top / count, SDL_max(2.0f, lh * 0.08f), track * rows / count});
     }
-    if (list >= 0 && count) {  /* what the picked setting does */
+    if (list >= 0 && count) {  /* what the picked setting does, and why it can't change now */
         const SettingOption *o = option_at(m, list, *line);
+        char help[1024];
+        const char *why = m->why[list][*line];
+        SDL_snprintf(help, sizeof help, "%s%s%s", why, *why ? ". " : "", o->help);
         const float step = lh * 0.55f;
         if (side) {
             const float px = box.x + pad + list_w + lh * 0.9f;
@@ -335,10 +360,10 @@ void menu_draw(Menu *m, SDL_Renderer *ren) {
             SDL_RenderFillRect(ren, &(SDL_FRect){px - lh * 0.4f, first, 1, bottom - first});
             draw(&text, ren, px, first + lh * 0.14f, o->label, white);
             draw_wrapped(&small, ren, px, first + lh * 1.1f, box.x + box.w - pad - px, step,
-                         (int)((bottom - first - lh * 1.1f) / step), o->help, dim);
+                         (int)((bottom - first - lh * 1.1f) / step), help, dim);
         } else {
             const float under = first + SDL_min(count, rows) * lh + lh * 0.3f;  /* the space the list leaves */
-            draw_wrapped(&small, ren, box.x + pad, under, box.w - pad * 2, step, (int)((bottom - under) / step), o->help, dim);
+            draw_wrapped(&small, ren, box.x + pad, under, box.w - pad * 2, step, (int)((bottom - under) / step), help, dim);
         }
     }
     const char *help = m->status[0] ? m->status

@@ -109,4 +109,4 @@ static void sys_close(void) { free(rom); rom = NULL; }
 
 extern const SystemDetector a26_detector;
 const System atari2600_system = {&a26_detector, APP_NAME, SETTINGS, sys_setting, sys_open, sys_reset, sys_frame,
-    sys_halted, sys_state_save, sys_state_load, sys_key, sys_close};
+    sys_halted, sys_state_save, sys_state_load, sys_key, sys_close, NULL};

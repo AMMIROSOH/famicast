@@ -181,4 +181,4 @@ static void sys_close(void) {
 
 extern const SystemDetector gb_detector;
 const System gb_system = {&gb_detector, APP_NAME, SETTINGS, sys_setting, sys_open, sys_reset, sys_frame,
-    sys_halted, sys_state_save, sys_state_load, sys_key, sys_close};
+    sys_halted, sys_state_save, sys_state_load, sys_key, sys_close, NULL};

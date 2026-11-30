@@ -125,7 +125,7 @@ Enter = Start, Right Shift = Select, F5 = reset, Esc = the menu (pause, states, 
 in the order connected, players 1-4 (3 and 4 where the game has them,
 CPS-1 and CPS-2), hot-plug; D-pad or left stick, East =
 A, South = B, North = X, West = Y, shoulders = L and R, Back = Select,
-Start. Each system reads the buttons its pad has (the NES and Game Boy:
+Start; Select+Start = the menu (D-pad, A, B or Start = back, L/R = tabs). Each system reads the buttons its pad has (the NES and Game Boy:
 A, B, Select, Start and the directions; the Genesis: A on Y, B on B, C on
 A, X on L, Y on X, Z on R, Mode on Select; the Master System: button 1
 on B, button 2 on A, the console's Pause on Start; CPS-1 and CPS-2: buttons
