@@ -25,6 +25,24 @@ class BuildContract(unittest.TestCase):
                 extra = settings(f.read()) - SHARED
             self.assertFalse(extra, "%s adds %s: use SYSTEMS, ROMS and the shared options" % (path, sorted(extra)))
 
+    def test_one_window(self):
+        """Every window program (retrocast and each recompiled game) is made by
+        frontend_window() in the root CMakeLists.txt, so all get the same
+        frontend: the menu, its font and the settings tables (#128)."""
+        files = subprocess.run(["git", "ls-files", "*CMakeLists.txt", "*.cmake"], capture_output=True,
+                               text=True, check=True).stdout.split()
+        for path in files:
+            with open(path, encoding="utf-8") as f:
+                text = re.sub(r"#.*", "", f.read())  # comments may name them
+            for source in ("core/frontend/sdl3_main.c", "core/frontend/menu.c", "menu_font.c"):
+                if path != "CMakeLists.txt":
+                    self.assertNotIn(source, text, "%s builds a window of its own: use frontend()" % path)
+        with open("CMakeLists.txt", encoding="utf-8") as f:
+            root = f.read()
+        window = root[root.index("function(frontend_window"):root.index("endfunction()", root.index("function(frontend_window"))]
+        for source in ("core/frontend/sdl3_main.c", "core/frontend/menu.c", "${GEN_DIR}/menu_font.c"):
+            self.assertIn(source, window)
+
     def test_pattern(self):
         self.assertEqual(settings('option(CPS2_HEADLESS "x" OFF)\nset(X 1 CACHE STRING "")\n'
                                   'set(D ${d} CACHE INTERNAL "")\n'), {"CPS2_HEADLESS", "X"})

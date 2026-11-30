@@ -218,7 +218,10 @@ all of them are:
 
 1. **Frontend**: the window through `core/frontend/system.h`, input, sound,
    the game's own saves (EEPROM, NVRAM, memory cards) beside the game file,
-   and a detector `systems/<id>/runtime/detect.c` for `retrocast`.
+   and a detector `systems/<id>/runtime/detect.c` for `retrocast`. Its
+   settings are one `SettingOption` table (`SETTINGS` in its `frontend.c`),
+   which writes the `.ini` and fills the menu's tab; values that depend on
+   the game or the files beside it come from `choices_now`.
 2. **Save states**: F2 and F4 (see [Save states](#save-states)), with a test
    that saves, loads and runs on to the same frame.
 3. **Build contract**: the system uses only the shared build settings, as
@@ -240,3 +243,7 @@ The build contract:
 - `AUTO_HINTS` traces the game in the interpreter before recompiling it, and
   `EMBED_ROM` puts the ROM in the program; both are on by default.
 - `NAME_headless --diff` runs the lockstep diff.
+- The window is made only by `frontend()` / `frontend_window()` in the root
+  `CMakeLists.txt`, so `retrocast` and every recompiled program get the same
+  frontend: the menu, its font and the settings (`tests/test_build_contract.py`
+  checks no system builds its own).
