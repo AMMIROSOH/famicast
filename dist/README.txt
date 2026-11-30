@@ -46,6 +46,11 @@ WHAT IS IN HERE
     card, aes.card in the same folder. A recompiled game built from a folder with
     aes.zip carries the AES BIOS too; with only aes.zip it is built for the AES.
 
+    Busy Neo Geo scenes slow down as on the hardware (its 68000 is 12 MHz).
+    cpu_speed = 150 in neogeo.ini (100 to 400 percent; NEOGEO_CPU_SPEED for
+    neogeo_headless) runs the 68000 faster, recompiled games too; a game timed
+    to the CPU may then run wrong.
+
   kit/            Everything needed to build a recompiled game into a
                   native program (see below), with SDL3 prebuilt.
 
