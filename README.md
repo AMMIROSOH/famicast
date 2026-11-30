@@ -137,17 +137,38 @@ on B, button 2 on A, the console's Pause on Start; CPS-1 and CPS-2: buttons
 | F10 | TV frame on/off |
 | F11 or Alt+Enter | fullscreen on/off |
 
+### The menu
+Esc (or Select+Start on a gamepad) pauses the game and opens a menu over it,
+in every window program, `retrocast` and recompiled games alike. Its tabs:
+
+- **Game**: resume, save and load state, reset, quit.
+- **The system's settings** (named after it: "NES / Famicom Disk System",
+  "Neo Geo", ...), and **Video**: scale, TV frame, fullscreen, pixel shape,
+  window size.
+
+Up/Down pick, Left/Right change a setting, Enter does an action, Q/E (L/R on
+a pad) switch tabs, Esc (B) goes back. The picked setting's help shows beside
+the list, or under it in a narrow window. Some settings apply at once (scale,
+TV frame, fullscreen, `cpu_speed`, the Game Boy palette, the NES sprite
+limit); the rest say "when the game is opened again". Settings with only one
+value for this game are dimmed, with why: for example a Neo Geo set without
+`aes.zip` beside it can't switch to the AES.
+
+### The settings file
 Settings live in an `.ini` file next to the program, one per system for
 `retrocast` (`build/nes.ini`, `build/gb.ini`, ...) and one per recompiled
-game (`build/game_one.ini`), written with defaults and comments on first run:
+game (`build/game_one.ini`), written with defaults and comments on first run.
+The menu writes its changes to it at once, keeping every other line and
+comment; editing it by hand works too (restart the game):
 ```
-fullscreen = 0      # 1 = fullscreen at desktop resolution
-scale = fit         # fit (keep aspect), integer (sharp pixels), stretch
-tv_frame = 0        # 1 = picture inside a TV-like frame
-aspect = tv         # tv = pixels the shape the console's screen gave them, square = square pixels
-window_scale = 3    # starting window size
+# scale: How the picture fills the window or screen: fit = as large as possible,
+# aspect ratio kept; integer = whole multiples only, sharpest pixels, may
+# leave a border; stretch = fill everything, aspect ratio not kept.
+# values: fit integer stretch
+scale = fit
 ```
-Each system adds its own keys and settings (its README).
+Each system adds its own settings (its README); a few, like the Neo Geo's
+`bios`, are typed in the file only.
 - **Save states** work across builds of the same version: a state saved by
   the interpreter program loads in the recompiled one and the reverse.
 - **Recordings**: `build/retrocast game.nes --record run.rcin`, then
