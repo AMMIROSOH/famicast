@@ -65,6 +65,14 @@ if(FRONTEND)
     # A game window (no console window on Windows) for the systems listed
     # (core/frontend/system.h: each systems/<sys>/frontend.c exports
     # <sys>_system; system_list is written here).
+    # The menu's font (core/frontend/font, tools/menu_font.py) as a C array
+    set(menu_font ${CMAKE_SOURCE_DIR}/core/frontend/font/Roboto-Menu.ttf)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${menu_font})
+    file(READ ${menu_font} hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," hex "${hex}")
+    string(REGEX REPLACE "((0x..,){32})" "\\1\n" hex "${hex}")
+    file(CONFIGURE OUTPUT ${GEN_DIR}/menu_font.c
+         CONTENT "const unsigned char menu_font[] = {\n${hex}};\n")
     function(frontend_window target)
         set(list ${GEN_DIR}/system_list_${target}.c)
         set(text "#include \"system.h\"
@@ -79,7 +87,8 @@ if(FRONTEND)
 ")
         file(CONFIGURE OUTPUT ${list} CONTENT "${text}")
         add_executable(${target} WIN32 ${CMAKE_SOURCE_DIR}/core/frontend/sdl3_main.c
-            ${CMAKE_SOURCE_DIR}/core/frontend/settings.c ${CMAKE_SOURCE_DIR}/core/frontend/tv_frame.c ${list})
+            ${CMAKE_SOURCE_DIR}/core/frontend/settings.c ${CMAKE_SOURCE_DIR}/core/frontend/tv_frame.c
+            ${CMAKE_SOURCE_DIR}/core/frontend/menu.c ${GEN_DIR}/menu_font.c ${list})
         target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/core/frontend)
         target_compile_definitions(${target} PRIVATE APP_NAME="${target}")
         target_link_libraries(${target} PRIVATE core SDL3::SDL3-static)

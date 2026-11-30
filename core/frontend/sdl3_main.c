@@ -10,7 +10,8 @@
  *   --replay     play a recording back; live input resumes when it ends
  * Keyboard (player 1): arrows, X = A, Z = B, S = X, A = Y, Q = L, W = R,
  * Enter = Start, Right Shift = Select (each system reads the buttons its
- * pad has), F5 = reset, Esc = quit. F2 = save state, F4 = load state,
+ * pad has), F5 = reset, Esc = the menu (menu.h: the game pauses; resume,
+ * states, reset, quit). F2 = save state, F4 = load state,
  * F10 = TV frame on/off, F11 or Alt+Enter = fullscreen on/off; other keys
  * go to the system (NES: F6 = next disk side).
  * Settings: <program>.ini next to the program (settings.c); in retrocast
@@ -26,6 +27,7 @@
 #include <string.h>
 
 #include "input_log.h"
+#include "menu.h"
 #include "settings.h"
 #include "system.h"
 #include "tv_frame.h"
@@ -122,7 +124,8 @@ static SDL_Texture *make_tv_frame(SDL_Renderer *ren, int width, int lines) {
  * frame over it, scaled into the output. Integer scaling applies to the
  * lines; with 8:7 pixels the width follows (the pixel-art scale mode keeps
  * the uneven columns sharp). banner: NULL-terminated lines of text drawn
- * over the picture in SDL's built-in 8x8 font, one font pixel per game pixel. */
+ * over the picture in SDL's built-in 8x8 font, one font pixel per game pixel.
+ * The caller presents it (the menu goes over it first). */
 static void present(SDL_Renderer *ren, SDL_Texture *pic, SDL_Texture *frame, int scale, int width, int cols,
                     int lines, const char *const *banner) {
     int W, H;
@@ -151,7 +154,6 @@ static void present(SDL_Renderer *ren, SDL_Texture *pic, SDL_Texture *frame, int
         SDL_RenderDebugText(ren, x, y, banner[i]);
     }
     SDL_SetRenderScale(ren, 1, 1);
-    SDL_RenderPresent(ren);
 }
 
 /* The emulator runs on its own thread, paced to the game's frame rate and
@@ -163,7 +165,7 @@ typedef struct {
     uint32_t fb[MAX_W * MAX_H];
     int fb_new;
     char halt[256];           /* why the game stopped (System.halted), or "" */
-    SDL_AtomicInt pads, pads34, reset, quit, done;  /* pads: player 1 | player 2 << 16; pads34: players 3 and 4 */
+    SDL_AtomicInt pads, pads34, reset, quit, done, paused;  /* pads: player 1 | player 2 << 16; pads34: players 3 and 4 */
     SDL_AudioStream *audio;
     double fps;
     long max_frames;
@@ -177,6 +179,12 @@ static int emu_thread(void *arg) {
     const double frame_ns = 1e9 / u->fps;
     uint64_t next = SDL_GetTicksNS();
     for (long frame = 0; !SDL_GetAtomicInt(&u->quit) && (u->max_frames <= 0 || frame < u->max_frames); frame++) {
+        if (SDL_GetAtomicInt(&u->paused)) {  /* the menu is open: no frame, and the pace starts again after */
+            SDL_Delay(5);
+            next = SDL_GetTicksNS();
+            frame--;
+            continue;
+        }
         InputFrame in;
         int reset = SDL_SetAtomicInt(&u->reset, 0);
         if (frame < u->replay->count) {
@@ -258,6 +266,18 @@ static const System *pick_system(const char *rom_path, const char *wanted, char 
     if (k < 0) return NULL;
     SDL_Log("%s: %s (--system %s)", rom_path, system_list[k]->detector->name, system_list[k]->detector->id);
     return system_list[k];
+}
+
+/* Save or load the state (F2, F4, the menu): what happened, in text. */
+static const char *state(Emu *u, int load, char *text, size_t size) {
+    char err[128];
+    const char *msg = text;
+    SDL_LockMutex(u->lock);
+    if (!load) msg = sys->state_save(info.state_path) == 0 ? "state saved" : "could not save state";
+    else if (sys->state_load(info.state_path, err, sizeof err) == 0) msg = "state loaded";
+    else SDL_snprintf(text, size, "no state loaded (%s)", err);
+    SDL_UnlockMutex(u->lock);
+    return msg;
 }
 
 int main(int argc, char **argv) {
@@ -355,15 +375,34 @@ int main(int argc, char **argv) {
         return 1;
     }
     static uint32_t fb[MAX_W * MAX_H];
-    int running = 1;
+    Menu menu = {.heading = heading};
+    int running = 1, menu_hold = 0;
     while (running && !SDL_GetAtomicInt(&emu.done)) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) running = 0;
-            if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) running = 0;
+            if (e.type == SDL_EVENT_KEY_DOWN && (e.key.key == SDLK_ESCAPE || menu.open)) {
+                MenuAction act = e.key.key == SDLK_ESCAPE ? (menu.open ? MENU_RESUME : MENU_NONE) : menu_key(&menu, e.key.key);
+                if (e.key.key == SDLK_ESCAPE && !menu.open) {  /* open: the game pauses, its sound too */
+                    menu.open = 1, menu.line = 0, menu.status[0] = 0;
+                    SDL_SetAtomicInt(&emu.paused, 1);
+                    if (audio) SDL_PauseAudioStreamDevice(audio);
+                }
+                char text[160];
+                if (act == MENU_SAVE || act == MENU_LOAD)
+                    SDL_strlcpy(menu.status, state(&emu, act == MENU_LOAD, text, sizeof text), sizeof menu.status);
+                if (act == MENU_RESET) SDL_SetAtomicInt(&emu.reset, 1);
+                if (act == MENU_QUIT) running = 0;
+                if (act == MENU_RESUME || act == MENU_RESET || act == MENU_LOAD) {  /* back to the game */
+                    menu.open = 0;
+                    SDL_SetAtomicInt(&emu.paused, 0);
+                    if (audio) SDL_ResumeAudioStreamDevice(audio);
+                }
+                if (e.key.key != SDLK_F11 && !(e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT))) continue;
+            }
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
                 const char *msg = NULL;
-                char err[128], text[160];
+                char text[160];
                 if (e.key.key == SDLK_F5) SDL_SetAtomicInt(&emu.reset, 1);
                 if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT)))
                     SDL_SetWindowFullscreen(win, !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
@@ -371,12 +410,8 @@ int main(int argc, char **argv) {
                     if (frame_tex) SDL_DestroyTexture(frame_tex), frame_tex = NULL;
                     else frame_tex = make_tv_frame(ren, width, lines);
                 }
+                if (e.key.key == SDLK_F2 || e.key.key == SDLK_F4) msg = state(&emu, e.key.key == SDLK_F4, text, sizeof text);
                 SDL_LockMutex(emu.lock);
-                if (e.key.key == SDLK_F2) msg = sys->state_save(info.state_path) == 0 ? "state saved" : "could not save state";
-                if (e.key.key == SDLK_F4) {
-                    if (sys->state_load(info.state_path, err, sizeof err) == 0) msg = "state loaded";
-                    else SDL_snprintf(text, sizeof text, "no state loaded (%s)", err), msg = text;
-                }
                 if (!msg) msg = sys->key(e.key.key, text, sizeof text);
                 SDL_UnlockMutex(emu.lock);
                 if (msg) {
@@ -387,7 +422,9 @@ int main(int argc, char **argv) {
             }
             gamepad_event(&e);
         }
-        SDL_SetAtomicInt(&emu.pads, (int)(input_clean(keyboard_buttons() | gamepad_buttons(gamepads[0])) |
+        /* after the menu, the keys still held (Enter on Resume) stay from the game until let go */
+        menu_hold = menu.open || (menu_hold && keyboard_buttons());
+        SDL_SetAtomicInt(&emu.pads, (int)(input_clean(menu_hold ? 0 : keyboard_buttons() | gamepad_buttons(gamepads[0])) |
                                           (unsigned)input_clean(gamepad_buttons(gamepads[1])) << 16));
         SDL_SetAtomicInt(&emu.pads34, (int)(input_clean(gamepad_buttons(gamepads[2])) |
                                             (unsigned)input_clean(gamepad_buttons(gamepads[3])) << 16));
@@ -398,10 +435,11 @@ int main(int argc, char **argv) {
         SDL_strlcpy(halt, emu.halt, sizeof halt);
         if (fresh) SDL_memcpy(fb, emu.fb, sizeof fb), emu.fb_new = 0;
         SDL_UnlockMutex(emu.lock);
-        if (!fresh) {
+        if (!fresh && !menu.open) {
             SDL_Delay(1);
             continue;
         }
+        if (!fresh) SDL_Delay(10);  /* the menu over a still picture: no need to draw at full speed */
         const char *banner[8] = {NULL};  /* the halt message, a line each */
         char *p = halt;
         for (int n = 0; *p && n < 7; n++) {
@@ -410,8 +448,10 @@ int main(int argc, char **argv) {
             if (!nl) break;
             *nl = 0, p = nl + 1;
         }
-        SDL_UpdateTexture(tex, NULL, fb, info.width * sizeof fb[0]);
+        if (fresh) SDL_UpdateTexture(tex, NULL, fb, info.width * sizeof fb[0]);
         present(ren, tex, frame_tex, cfg.scale, width, cols, lines, halt[0] ? banner : NULL);
+        if (menu.open) menu_draw(&menu, ren);
+        SDL_RenderPresent(ren);
         if (message_until && SDL_GetTicks() > message_until) {
             SDL_SetWindowTitle(win, heading);
             message_until = 0;
@@ -426,6 +466,7 @@ int main(int argc, char **argv) {
         if (gamepads[i]) SDL_CloseGamepad(gamepads[i]);
     sys->close();
     if (audio) SDL_DestroyAudioStream(audio);
+    menu_free();
     SDL_DestroyTexture(tex);
     if (frame_tex) SDL_DestroyTexture(frame_tex);
     SDL_DestroyRenderer(ren);

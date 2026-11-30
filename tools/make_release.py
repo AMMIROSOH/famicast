@@ -181,6 +181,7 @@ def main():
     shutil.copy2(os.path.join(ROOT, "dist", "README.txt"), stage)
     shutil.copy2(os.path.join(ROOT, "LICENSE"), stage)
     shutil.copy2(os.path.join(sdl_src, "LICENSE.txt"), os.path.join(stage, "LICENSE-SDL3.txt"))
+    shutil.copy2(os.path.join(ROOT, "core", "frontend", "font", "OFL.txt"), os.path.join(stage, "LICENSE-Roboto.txt"))
 
     # 4. kit check: recompile a ROM with the staged kit, then run it
     rom = os.path.join(work, "kit_check.nes")
