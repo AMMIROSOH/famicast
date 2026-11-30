@@ -78,8 +78,10 @@ CPS-1: buttons 1, 2, 3 = Z, X, S (gamepad South, East, North); a coin =
 Right Shift (Back); Start = Enter; Street Fighter II's kicks = A, Q, W;
 Forgotten Worlds' dial = Q, W.
 Settings are in nes.ini / gb.ini / genesis.ini / atari2600.ini /
-mastersystem.ini / cps1.ini next to
-retrocast, one per system, created on first run.
+mastersystem.ini / cps1.ini / cps2.ini / neogeo.ini next to retrocast, one
+per system, created on first run with each setting's help. The menu (Esc)
+changes them and writes the file at once; a recompiled game keeps its own
+GAME.ini beside it.
 
 
 RECOMPILING A GAME (the kit)
