@@ -52,6 +52,11 @@ static uint16_t scripted(long frame) {
 static Cps1 machine, ref, cx, cy;  /* ref: --diff's interpreter-only machine; cx, cy: compared copies */
 
 int main(int argc, char **argv) {
+    const char *cpu_speed = getenv("CPS1_CPU_SPEED");  /* cpu_speed, as in the window's ini */
+    if (cpu_speed && !m68k_speed_parse(cpu_speed, &cps1_cpu_speed)) {
+        fputs("CPS1_CPU_SPEED: a percent from 100 to 400\n", stderr);
+        return 2;
+    }
     const char *path = NULL, *ppm = NULL, *wav = NULL, *state_in = NULL, *state_out = NULL, *misses = NULL;
     int diff = 0, coverage = 0;
     long state_at = -1;

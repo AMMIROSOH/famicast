@@ -224,14 +224,9 @@ int main(int argc, char **argv)
         return 1;
     }
     const char *speed = getenv("NEOGEO_CPU_SPEED");
-    if (speed) {
-        char *end;
-        long percent = strtol(speed, &end, 10);
-        if (*end || percent < 100 || percent > 400) {
-            fputs("NEOGEO_CPU_SPEED: a percent from 100 to 400\n", stderr);
-            return 2;
-        }
-        machine->overclock = (uint32_t)percent;
+    if (speed && !m68k_speed_parse(speed, &machine->overclock)) {
+        fputs("NEOGEO_CPU_SPEED: a percent from 100 to 400\n", stderr);
+        return 2;
     }
     const char *rtc = getenv("NEOGEO_RTC");
     if (rtc) {

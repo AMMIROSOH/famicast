@@ -2,8 +2,8 @@
  * table and loaded, the players' controls (buttons 1-3 = B, A, X; Start;
  * a coin on Select; players 3 and 4 on the boards that have them), the 384x224 picture on a 4:3 monitor, mono sound
  * (stereo on the Q-Sound board), save states, the EEPROM of the Q-Sound
- * board and Pang! 3 in GAME.eeprom next to the zip (MAME's nvram layout). No settings yet
- * (the DIP switches keep their defaults). */
+ * board and Pang! 3 in GAME.eeprom next to the zip (MAME's nvram layout). The DIP switches
+ * keep their defaults; the one setting is cpu_speed. */
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,14 +13,17 @@
 #include "m68k_misses.h"
 #include "system.h"
 
-static const char SETTINGS[] = "";
+static const char SETTINGS[] =
+    "# cpu_speed: the 68000's speed in percent of the real one (100 to 400). Above 100\n"
+    "# busy scenes slow down less; a game timed to the CPU may then run wrong.\n"
+    "cpu_speed = 100\n";
 static Cps1 machine;
 static Cps1Rom rom;
 static int loaded;
 static char misses_path[1024];  /* a recompiled game's NAME.misses, next to the program */
 static char eeprom_path[1024];  /* GAME.eeprom, or "": the board has none */
 
-static int sys_setting(const char *key, const char *value) { (void)key, (void)value; return 0; }
+static int sys_setting(const char *key, const char *value) { return !strcmp(key, "cpu_speed") && m68k_speed_parse(value, &cps1_cpu_speed); }
 
 static int sys_open(const char *path, const Settings *settings, SysInfo *info, char *err, size_t errlen) {
     (void)settings;

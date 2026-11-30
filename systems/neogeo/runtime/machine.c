@@ -591,11 +591,7 @@ static void run_until(NeoMachine *s, uint64_t until)
         } else {
             m68k_step(c);
         }
-        if (s->overclock > 100) {  /* a faster 68000: its work costs less of the machine's time */
-            uint64_t scaled = (c->cycles - before) * 100 + s->overclock_rest;
-            c->cycles = before + scaled / s->overclock;
-            s->overclock_rest = (uint32_t)(scaled % s->overclock);
-        }
+        m68k_speed(c, before, s->overclock, &s->overclock_rest);
     }
 }
 

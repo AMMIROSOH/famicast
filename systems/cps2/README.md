@@ -56,6 +56,11 @@ In the headless runner, set `CPS2_PLAY=fight` to send coin, start, character sel
 in-round input after the initial clock budget. `CPS2_PLAY=idle` omits
 the last player input. The headless runner starts with a fresh EEPROM.
 
+`cpu_speed = 150` in `cps2.ini` next to `retrocast` (100 to 400 percent;
+`CPS2_CPU_SPEED` for `cps2_headless`) runs the 68000 faster than the real one,
+against the slowdown in busy scenes (Progear's); a game timed to the CPU may then
+run wrong.
+
 ## Running
 
 ```powershell

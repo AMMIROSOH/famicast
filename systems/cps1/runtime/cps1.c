@@ -374,6 +374,8 @@ void cps1_set_input(Cps1 *s, int player, uint16_t pad) {
     if (player >= 0 && player < 4) s->pad[player] = pad;
 }
 
+unsigned cps1_cpu_speed = 100, cps1_cpu_speed_rest;
+
 /* One step of the 68000: a recompiled block when one holds the queued
  * instruction and the interpreter would run it as a plain instruction,
  * else one interpreted step. */
@@ -385,11 +387,13 @@ static void cpu_step(Cps1 *s) {
     if (s->recomp_on && !c->halted && !c->stopped && !c->trace && !c->ipl && !c->ipl_seen) f = s->recomp->lookup(at);
     if (f) {
         if (!setjmp(c->abort)) f(c);  /* an address error ends the block's instruction as the interpreter's */
+        m68k_speed(c, t0, cps1_cpu_speed, &cps1_cpu_speed_rest);
         s->cycles_native += c->cycles - t0;
         return;
     }
     if (s->misses && at < s->rom->size[CPS1_R_MAIN]) s->misses[at >> 1] = 1;
     m68k_step(c);
+    m68k_speed(c, t0, cps1_cpu_speed, &cps1_cpu_speed_rest);
     s->cycles_interp += c->cycles - t0;
 }
 

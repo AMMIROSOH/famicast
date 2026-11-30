@@ -407,6 +407,13 @@ static int check_frames(int argc, char **argv, const char *zip)
 int main(int argc, char **argv)
 {
 #ifdef CPS2_CHECK_MACHINE
+    const char *cpu_speed = getenv("CPS2_CPU_SPEED");  /* cpu_speed, as in the window's ini */
+    if (cpu_speed && !m68k_speed_parse(cpu_speed, &cps2_cpu_speed)) {
+        fputs("CPS2_CPU_SPEED: a percent from 100 to 400\n", stderr);
+        return 2;
+    }
+#endif
+#ifdef CPS2_CHECK_MACHINE
     if (argc > 1) {
         size_t length = strlen(argv[1]);
         if (length >= 4 && !strcmp(argv[1] + length - 4, ".zip"))

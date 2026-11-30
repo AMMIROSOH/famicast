@@ -223,7 +223,12 @@ static const char *halted(char *text, size_t size)
     return text;
 }
 
-static int setting(const char *key, const char *value) { (void)key; (void)value; return 0; }
+static const char SETTINGS[] =
+    "# cpu_speed: the 68000's speed in percent of the real one (100 to 400). Above 100\n"
+    "# busy scenes slow down less; a game timed to the CPU may then run wrong.\n"
+    "cpu_speed = 100\n";
+
+static int setting(const char *key, const char *value) { return !strcmp(key, "cpu_speed") && m68k_speed_parse(value, &cps2_cpu_speed); }
 static int save(const char *path) { return cps2_state_save(&machine, &rom, path); }
 static int load(const char *path, char *error, size_t size)
 {
@@ -236,5 +241,5 @@ static const char *key(int code, char *text, size_t size)
 { (void)code; (void)text; (void)size; return NULL; }
 
 extern const SystemDetector cps2_detector;
-const System cps2_system = {&cps2_detector, "cps2", "", setting, open_game, reset, frame,
+const System cps2_system = {&cps2_detector, "cps2", SETTINGS, setting, open_game, reset, frame,
                             halted, save, load, key, close_game};
