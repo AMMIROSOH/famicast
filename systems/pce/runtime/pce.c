@@ -15,6 +15,9 @@ static void update_irq(Pce *m) {
 
 static void tick(Pce *m, unsigned clocks) {
     m->clock += clocks;
+    m->psg_rest += clocks;
+    m->audio_count += psg_run(&m->psg, m->psg_rest / 6, m->audio + m->audio_count * 2, PCE_AUDIO_MAX - m->audio_count);
+    m->psg_rest %= 6;
     if (m->timer_on) {
         m->timer_clock += clocks;
         while (m->timer_clock >= TIMER_CLOCKS) {
@@ -80,6 +83,7 @@ void pce_free(Pce *m) {
 
 void pce_reset(Pce *m) {
     video_reset(&m->video);
+    psg_reset(&m->psg);
     m->timer_on = m->timer_irq = 0;
     m->irq_mask = 0;
     m->line = 0;
@@ -135,6 +139,7 @@ void huc6280_write(Huc6280 *c, uint32_t a, uint8_t v) {
         if (off < 0x400) vdc_write(&m->video, off, v);
         else if (off < 0x800) vce_write(&m->video, off, v);
         else {
+            if (off < 0xC00) psg_write(&m->psg, off, v);
             m->io_buffer = v;
             if (off >= 0xC00 && off < 0x1000) {
                 if (!(off & 1)) {
@@ -163,4 +168,12 @@ void pce_frame(Pce *m, uint8_t pad) {
     m->pad = pad;
     m->frame_done = 0;
     while (!m->frame_done) huc6280_step(&m->cpu);
+}
+
+unsigned pce_take_audio(Pce *m, int16_t *out, unsigned max) {
+    unsigned n = m->audio_count < max ? m->audio_count : max;
+    memcpy(out, m->audio, n * 4u);
+    memmove(m->audio, m->audio + n * 2, (m->audio_count - n) * 4u);
+    m->audio_count -= n;
+    return n;
 }
