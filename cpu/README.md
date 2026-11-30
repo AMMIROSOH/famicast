@@ -11,22 +11,24 @@ calls, so every system with the same CPU uses the same code.
 | SM83 | Game Boy and Game Boy Color | SingleStepTests sm83 | [sm83/](sm83/) |
 | Z80 | Genesis / Mega Drive, CPS-1, CPS-2 and Neo Geo (sound CPU), Master System / Mark III and Game Gear (main CPU) | SingleStepTests z80 | [z80/](z80/) |
 | 68000 | Genesis / Mega Drive, CPS-1, CPS-2 and Neo Geo (main CPU) | SingleStepTests m68000 | [m68k/](m68k/) |
+| HuC6280 (a 65C02 with an MMU, block transfers and the T flag) | PC Engine (in progress, #69) | SingleStepTests huc6280 | [huc6280/](huc6280/) |
 
 ## What a CPU folder holds
 - The instruction templates, written once: the opcode table and C per
   opcode (`ops.c`, `c6502.c`; `sm83.c`; `z80.c`, where the DD and FD
-  tables are the base table's code made with IX or IY; `m68k.c`). The
+  tables are the base table's code made with IX or IY; `m68k.c`; `huc6280.c`). The
   interpreter's switch and the recompiled code are both made from them.
   The 68000's templates read register numbers from `op` at run time, so
   one body serves every register: 1,541 handlers and a 64K table instead
   of a 64K-case switch.
 - The interpreter: `cpu6502.c`, `cpu6502.h`, `cpu6502_ops.h`; `sm83_cpu.c`,
   `sm83_cpu.h`, `sm83_ops.h`; `z80_cpu.c`, `z80_cpu.h`, `z80_ops.h`;
-  `m68k_cpu.c`, `m68k_cpu.h`, `m68k_ops.h`.
+  `m68k_cpu.c`, `m68k_cpu.h`, `m68k_ops.h`; `huc6280_cpu.c`, `huc6280_cpu.h`,
+  `huc6280_ops.h`.
 - The switch generator (`cpu6502_gen.c`, `sm83_gen.c`, `z80_gen.c`,
-  `m68k_gen.c`), which writes the interpreter's opcode switch into
+  `m68k_gen.c`, `huc6280_gen.c`), which writes the interpreter's opcode switch into
   `build/gen/` at build time.
-- The CPU test runner (`sm83_tests.c`, `z80_tests.c`, `m68k_tests.c`). The 6502's runner is
+- The CPU test runner (`sm83_tests.c`, `z80_tests.c`, `m68k_tests.c`, `huc6280_tests.c`). The 6502's runner is
   `systems/nes/tests/cpu_tests.c`, because it also runs nestest and recompiled code.
 - `CMakeLists.txt`: the library and generator targets.
 
@@ -38,8 +40,9 @@ calls, so every system with the same CPU uses the same code.
 3. The system implements the bus functions its CPU calls: `cpu_read` and
    `cpu_write` for the 6502; `gb_read`, `gb_write`, `gb_idle` and
    `gb_irq_ack` for the SM83; `z80_fetch`, `z80_read`, `z80_write`,
-   `z80_in`, `z80_out`, `z80_idle` and `z80_irq_ack` for the Z80. The CPU's
-   header declares them.
+   `z80_in`, `z80_out`, `z80_idle` and `z80_irq_ack` for the Z80;
+   `huc6280_read`, `huc6280_write` and `huc6280_idle` (physical addresses,
+   after the MPRs) for the HuC6280. The CPU's header declares them.
 
 `tools/ci_systems.py` has the same table, so a change under a CPU's folder
 makes CI test the systems that use it.
