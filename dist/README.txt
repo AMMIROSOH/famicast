@@ -65,7 +65,8 @@ PLAYING
 Keyboard: arrows, X = A, Z = B, (S = X, A = Y, Q = L, W = R for pads
 that have them), Enter = Start, Right Shift = Select,
 F5 = reset, F2 / F4 = save / load state, F6 = next disk side (FDS),
-F10 = TV frame, F11 or Alt+Enter = fullscreen, Esc = quit.
+F10 = TV frame, F11 or Alt+Enter = fullscreen, Esc = the menu (the game
+pauses: resume, save and load state, reset, quit).
 Gamepads work too: players 1-4 in the order connected (3 and 4 in the
 CPS-1 games that have them).
 Genesis pad: A, B, C = keyboard A, Z, X (gamepad West, South, East);
@@ -177,3 +178,5 @@ LICENSES
 
 retrocast: GPL-3.0-or-later (LICENSE); the source is on the project page.
 SDL3 (linked into the game programs and the kit): zlib license (LICENSE-SDL3.txt).
+Roboto (the window menu's font, built into the programs): SIL Open Font License
+(LICENSE-Roboto.txt). stb_truetype (draws it): public domain.
