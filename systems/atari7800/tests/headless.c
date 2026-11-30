@@ -6,6 +6,30 @@
 
 int a78_run_2600(const uint8_t *rom, size_t size, unsigned long frames, const char *ppm);
 
+/* The v4 audio field encodes one of five supported chip placements. */
+static int configure_pokey(A78PokeyConfig *config, unsigned audio, unsigned interrupts) {
+    static const uint16_t primary[] = {0, 0, 0x450, 0x450, 0x800, 0x4000};
+    if (audio >= sizeof primary / sizeof primary[0]) return -1;
+    config->base[0] = primary[audio];
+    config->base[1] = audio == 1 || audio == 3 ? 0x440 : 0;
+    unsigned wired = (config->base[0] ? 1u : 0u) | (config->base[1] ? 2u : 0u);
+    if (interrupts & ~wired) return -1;
+    config->irq_mask = (uint8_t)interrupts;
+    return 0;
+}
+
+static int legacy_pokey(A78PokeyConfig *config, unsigned flags) {
+    switch (flags) {
+    case 0: return configure_pokey(config, 0, 0);
+    case 0x400: return configure_pokey(config, 1, 0);
+    case 0x040: return configure_pokey(config, 2, 0);
+    case 0x440: return configure_pokey(config, 3, 0);
+    case 0x8000: return configure_pokey(config, 4, 0);
+    case 1: return configure_pokey(config, 5, 0);
+    default: return -1;
+    }
+}
+
 static size_t load(const char *path, uint8_t *bytes, size_t capacity) {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
@@ -18,7 +42,7 @@ static size_t load(const char *path, uint8_t *bytes, size_t capacity) {
 int main(int argc, char **argv) {
     static uint8_t image[4 * 1024 * 1024 + 128], bios[16384];
     static A78Machine machine;
-    const char *ppm = NULL, *bios_path = NULL, *indices = NULL;
+    const char *ppm = NULL, *bios_path = NULL, *indices = NULL, *audio = NULL;
     unsigned long frames = 60;
     int compatibility = 0;
     if (argc < 2) goto usage;
@@ -32,6 +56,7 @@ int main(int argc, char **argv) {
         const char *arg = argv[++i];
         if (!strcmp(option, "--ppm")) ppm = arg;
         else if (!strcmp(option, "--indices")) indices = arg;
+        else if (!strcmp(option, "--audio")) audio = arg;
         else if (!strcmp(option, "--bios")) bios_path = arg;
         else if (!strcmp(option, "--frames")) {
             char *end;
@@ -41,12 +66,13 @@ int main(int argc, char **argv) {
     }
     size_t size = load(argv[1], image, sizeof image);
     if (compatibility) {
-        if (bios_path || indices) goto usage;
+        if (bios_path || indices || audio) goto usage;
         return a78_run_2600(image, size, frames, ppm);
     }
     const uint8_t *rom = image;
     A78CartType type = A78_LINEAR;
     int pal = 0;
+    A78PokeyConfig pokey = {0};
     if (size >= 128 && !memcmp(image + 1, "ATARI7800", 9)) {
         uint32_t declared = ((uint32_t)image[49] << 24) | ((uint32_t)image[50] << 16) |
                             ((uint32_t)image[51] << 8) | image[52];
@@ -55,11 +81,11 @@ int main(int argc, char **argv) {
         if (image[0] >= 4) {
             /* V4 mapper and expansion fields take precedence over the legacy field. */
             mapper = image[64];
-            unsupported = mapper > 1 || image[65] || image[66] || image[67] ||
-                          image[68] || image[69];
+            unsupported = mapper > 1 || image[65] || image[66] || image[68] ||
+                          configure_pokey(&pokey, image[67], image[69]);
             type = mapper == 1 ? A78_SUPERGAME : A78_LINEAR;
         } else {
-            unsupported = (mapper & ~2u) != 0;
+            unsupported = legacy_pokey(&pokey, mapper & ~2u) != 0;
             type = mapper & 2 ? A78_SUPERGAME : A78_LINEAR;
         }
         if (declared != size - 128 || unsupported) {
@@ -71,29 +97,57 @@ int main(int argc, char **argv) {
         pal = image[57] & 1;
     }
     size_t bios_size = bios_path ? load(bios_path, bios, sizeof bios) : 0;
-    if ((bios_path && !bios_size) || a78_init(&machine, rom, size, type, bios, bios_size, pal)) {
+    if ((bios_path && !bios_size) || a78_init_with_pokey(&machine, rom, size, type, bios, bios_size, pal, pokey)) {
         fprintf(stderr, "cannot load cartridge or BIOS\n");
         return 1;
     }
     if (indices && ppm && !strcmp(indices, ppm)) goto usage;
+    if (audio && ((indices && !strcmp(audio, indices)) || (ppm && !strcmp(audio, ppm))))
+        goto usage;
     FILE *capture = indices ? fopen(indices, "wb") : NULL;
     if (indices && !capture) {
         perror(indices);
         return 1;
     }
+    FILE *pcm = audio ? fopen(audio, "wb") : NULL;
+    if (audio && !pcm) {
+        perror(audio);
+        if (capture) fclose(capture);
+        return 1;
+    }
+    int failed = 0;
     for (unsigned long i = 0; i < frames; ++i) {
         a78_frame(&machine);
         if (capture && fwrite(machine.maria.pixels, 1, sizeof machine.maria.pixels, capture)
                        != sizeof machine.maria.pixels) {
             perror(indices);
-            fclose(capture);
-            return 1;
+            failed = 1;
+            break;
+        }
+        if (pcm) {
+            uint8_t bytes[2 * (sizeof machine.tia.samples / sizeof machine.tia.samples[0])];
+            for (unsigned sample = 0; sample < machine.tia.sample_count; ++sample) {
+                float level = machine.tia.samples[sample];
+                unsigned value = (unsigned)((level > 1.0f ? 1.0f : level) * 32767.0f);
+                bytes[2 * sample] = (uint8_t)value;
+                bytes[2 * sample + 1] = (uint8_t)(value >> 8);
+            }
+            if (fwrite(bytes, 2, machine.tia.sample_count, pcm) != machine.tia.sample_count) {
+                perror(audio);
+                failed = 1;
+                break;
+            }
         }
     }
     if (capture && fclose(capture)) {
         perror(indices);
-        return 1;
+        failed = 1;
     }
+    if (pcm && fclose(pcm)) {
+        perror(audio);
+        failed = 1;
+    }
+    if (failed) return 1;
     if (ppm) {
         FILE *f = fopen(ppm, "wb");
         if (!f) return 1;
@@ -111,7 +165,8 @@ int main(int argc, char **argv) {
     return machine.cpu.jammed ? 1 : 0;
 
 usage:
-    fprintf(stderr, "usage: atari7800_headless ROM [--2600 | --bios FILE] [--frames N] [--ppm FILE] [--indices FILE]\n"
+    fprintf(stderr, "usage: atari7800_headless ROM [--2600 | --bios FILE] [--frames N] [--ppm FILE] [--indices FILE] [--audio FILE]\n"
+                    "  --audio writes 44100 Hz mono signed 16-bit little-endian PCM.\n"
                     "  --indices writes one byte per pixel for each 320x240 Atari 7800 frame.\n");
     return 2;
 }

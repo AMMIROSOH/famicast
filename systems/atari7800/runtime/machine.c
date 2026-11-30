@@ -19,9 +19,25 @@ static int riot_ram(uint16_t a) {
     return (a & 0xfe80) == 0x0480;
 }
 
+static Pokey *mapped_pokey(A78Machine *m, uint16_t a) {
+    unsigned base = a & 0xfff0u;
+    if (a >= 0x0800 && a < 0x1000) base = 0x0800;
+    if (a >= 0x4000 && a < 0x8000) base = 0x4000;
+    if (base && base == m->pokey_config.base[0]) return &m->pokey[0];
+    if (base && base == m->pokey_config.base[1]) return &m->pokey[1];
+    return NULL;
+}
+
+static void update_irq(A78Machine *m) {
+    m->cpu.irq = ((m->pokey_config.irq_mask & 1) && pokey_irq(&m->pokey[0])) ||
+                 ((m->pokey_config.irq_mask & 2) && pokey_irq(&m->pokey[1]));
+}
+
 static uint8_t memory(A78Machine *m, uint16_t a) {
     if (m->bios_size && !(m->control & 4) && (size_t)a >= 0x10000 - m->bios_size)
         return m->bios[a - (0x10000 - m->bios_size)];
+    Pokey *pokey = mapped_pokey(m, a);
+    if (pokey) return pokey_read(pokey, a);
     int ram = ram_index(a);
     if (ram >= 0) return m->ram[ram];
     if (a >= 0x4000) return a78_cart_read(&m->cart, a);
@@ -36,7 +52,25 @@ static unsigned vblank_start(const A78Machine *m) {
 
 static void tick(A78Machine *m, unsigned clocks) {
     while (clocks--) {
-        if (!(m->clock & 1)) a26_tia_tick(&m->tia);
+        /* The cartridge clock runs during CPU stalls and slower TIA/RIOT accesses. */
+        if (m->pokey_config.base[0] || m->pokey_config.base[1]) {
+            m->pokey_phase = (m->pokey_phase + 1) & 3;
+            if (!m->pokey_phase) {
+                if (m->pokey_config.base[0]) pokey_tick(&m->pokey[0]);
+                if (m->pokey_config.base[1]) pokey_tick(&m->pokey[1]);
+                update_irq(m);
+            }
+        }
+        if (!(m->clock & 1)) {
+            unsigned count = m->tia.sample_count;
+            a26_tia_tick(&m->tia);
+            if (m->tia.sample_count != count && (m->pokey_config.base[0] || m->pokey_config.base[1])) {
+                unsigned level = pokey_level(&m->pokey[0]) + pokey_level(&m->pokey[1]);
+                unsigned chips = m->pokey_config.base[0] && m->pokey_config.base[1] ? 2 : 1;
+                m->tia.samples[count] = (m->tia.samples[count] + (float)level / 60.0f) /
+                                        (float)(chips + 1);
+            }
+        }
         if (++m->ri_phase == 6) {
             m->ri_phase = 0;
             a26_riot_tick(&m->riot);
@@ -77,7 +111,11 @@ void cpu_write(Cpu *cpu, uint16_t a, uint8_t value) {
     a = io_address(a);
     tick(m, a < 0x20 || (a >= 0x280 && a < 0x2a0) || riot_ram(a) ? 6 : 4);
     cpu->open_bus = value;
-    if (a < 0x20) {
+    Pokey *pokey = mapped_pokey(m, a);
+    if (pokey) {
+        pokey_write(pokey, a, value);
+        update_irq(m);
+    } else if (a < 0x20) {
         if (!m->locked) {
             m->control = value;
             m->locked = value & 1;
@@ -98,9 +136,15 @@ void cpu_write(Cpu *cpu, uint16_t a, uint8_t value) {
 
 int a78_init(A78Machine *m, const uint8_t *rom, size_t size, A78CartType type,
              const uint8_t *bios, size_t bios_size, int pal) {
+    return a78_init_with_pokey(m, rom, size, type, bios, bios_size, pal, (A78PokeyConfig){0});
+}
+
+int a78_init_with_pokey(A78Machine *m, const uint8_t *rom, size_t size, A78CartType type,
+                        const uint8_t *bios, size_t bios_size, int pal, A78PokeyConfig pokey) {
     if ((bios_size && !bios) || bios_size > 0x4000) return -1;
     memset(m, 0, sizeof *m);
     if (a78_cart_init(&m->cart, rom, size, type)) return -1;
+    m->pokey_config = pokey;
     m->bios = bios;
     m->bios_size = bios_size;
     m->pal = pal;
@@ -109,6 +153,7 @@ int a78_init(A78Machine *m, const uint8_t *rom, size_t size, A78CartType type,
     m->cpu.decimal_enabled = 1;
     a26_riot_init(&m->riot);
     a26_tia_init(&m->tia);
+    if (pal) m->tia.color_rate = 3546894;
     cpu_reset(&m->cpu);
     return 0;
 }
