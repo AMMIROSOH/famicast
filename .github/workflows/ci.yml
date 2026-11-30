@@ -50,11 +50,13 @@ jobs:
           mkdir "$RUNNER_TEMP/empty-roms"
           if "$RUNNER_TEMP/cps2-rom-check" "$RUNNER_TEMP/empty-roms" ssf2u 2>"$RUNNER_TEMP/cps2-error"; then exit 1; fi
           grep -Fx 'ssf2u maincpu ssfu.03a: missing or damaged chip' "$RUNNER_TEMP/cps2-error"
-      - name: Build and check the shared and Neo Geo ROM loaders
+      - name: Build and check the shared and Neo Geo ROM loaders, and the settings file
         run: |
           python -m unittest tests.test_neogeo_rom_audit tests.test_neogeo_boot
           gcc -std=c11 -Wall -Wextra -Werror -Icore core/romset_test.c core/{zip,file,romset}.c -o "$RUNNER_TEMP/romset-test"
           "$RUNNER_TEMP/romset-test"
+          gcc -std=c11 -Wall -Wextra -Werror -Icore/frontend core/frontend/settings_test.c core/frontend/settings.c -o "$RUNNER_TEMP/settings-test"
+          "$RUNNER_TEMP/settings-test" "$RUNNER_TEMP"
           gcc -std=c11 -Wall -Wextra -Werror -Icore -Isystems/neogeo/runtime systems/neogeo/tests/rom_check.c systems/neogeo/runtime/games.c core/{zip,file,romset}.c -o "$RUNNER_TEMP/neogeo-rom-check"
           if "$RUNNER_TEMP/neogeo-rom-check" "$RUNNER_TEMP/empty-roms" mslug 2>"$RUNNER_TEMP/neogeo-error"; then exit 1; fi
           grep -Fx 'mslug cslot1:maincpu 201-p1.p1: missing or damaged chip' "$RUNNER_TEMP/neogeo-error"

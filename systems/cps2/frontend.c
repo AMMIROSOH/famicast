@@ -223,10 +223,10 @@ static const char *halted(char *text, size_t size)
     return text;
 }
 
-static const char SETTINGS[] =
-    "# cpu_speed: the 68000's speed in percent of the real one (100 to 400). Above 100\n"
-    "# busy scenes slow down less; a game timed to the CPU may then run wrong.\n"
-    "cpu_speed = 100\n";
+static const SettingOption SETTINGS[] = {
+    SETTING_CPU_SPEED,
+    {NULL, NULL, NULL, NULL, NULL, 0},
+};
 
 static int setting(const char *key, const char *value) { return !strcmp(key, "cpu_speed") && m68k_speed_parse(value, &cps2_cpu_speed); }
 static int save(const char *path) { return cps2_state_save(&machine, &rom, path); }

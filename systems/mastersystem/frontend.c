@@ -19,8 +19,11 @@
 #define APP_NAME "mastersystem"
 #endif
 
-static const char SETTINGS[] =
-    "region = auto       # auto (Europe in the file name: PAL), ntsc or pal\n";
+static const SettingOption SETTINGS[] = {
+    {"region", "Region", "auto=From the file name|ntsc=NTSC|pal=PAL", "auto",
+     "auto = PAL when the file name says Europe, else NTSC; or ntsc or pal.", 0},
+    {NULL, NULL, NULL, NULL, NULL, 0},
+};
 static int region = -1;
 static Sms machine;
 static uint8_t *rom;

@@ -13,10 +13,10 @@
 #include "m68k_misses.h"
 #include "system.h"
 
-static const char SETTINGS[] =
-    "# cpu_speed: the 68000's speed in percent of the real one (100 to 400). Above 100\n"
-    "# busy scenes slow down less; a game timed to the CPU may then run wrong.\n"
-    "cpu_speed = 100\n";
+static const SettingOption SETTINGS[] = {
+    SETTING_CPU_SPEED,
+    {NULL, NULL, NULL, NULL, NULL, 0},
+};
 static Cps1 machine;
 static Cps1Rom rom;
 static int loaded;

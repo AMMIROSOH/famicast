@@ -12,7 +12,14 @@
 #define APP_NAME "atari2600"
 #endif
 
-static const char SETTINGS[] = "# region: auto, ntsc, or pal\nregion = auto\n# mapper: auto, 2k, 4k, f8, f6, f4, f8sc, f6sc, f4sc, fa, e0, e7, or 3f\nmapper = auto\n";
+static const SettingOption SETTINGS[] = {
+    {"region", "Region", "auto=From the ROM|ntsc=NTSC|pal=PAL", "auto",
+     "The TV standard the game runs on: auto = from the game itself; ntsc or pal.", 0},
+    {"mapper", "Mapper", "auto=From the ROM|2k|4k|f8|f6|f4|f8sc|f6sc|f4sc|fa|e0|e7|3f", "auto",
+     "The cartridge's bank switching: auto = found from the ROM; set it for a\n"
+     "game found wrong.", 0},
+    {NULL, NULL, NULL, NULL, NULL, 0},
+};
 static int region = -1;
 static A26CartType mapper = A26_CART_AUTO;
 static Atari2600 machine;

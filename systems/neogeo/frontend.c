@@ -14,22 +14,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char SETTINGS[] =
-    "# bios: a BIOS option of the set, as MAME names it (unibios40, japan, asia, ...),\n"
-    "# or default for MAME's (euro). A recompiled game with its set built in keeps the\n"
-    "# BIOS it was built with (with mode = aes, the AES's default, built in beside it).\n"
-    "bios = default\n"
-    "\n"
-    "# mode: mvs = the arcade board, as MAME runs the sets; aes = the home console,\n"
-    "# with the AES BIOS from aes.zip beside the set (then bios is one of its options:\n"
-    "# asia, japan, unibios40, ...). The AES has no backup RAM (SET.nv) and keeps its\n"
-    "# own save states (SET.aes.state). Games save to the memory card, aes.card beside\n"
-    "# the sets, one card for every game.\n"
-    "mode = mvs\n"
-    "\n"
-    "# cpu_speed: the 68000's speed in percent of the real 12 MHz (100 to 400). Above\n"
-    "# 100 the slowdown in busy scenes goes; some games may then run wrong.\n"
-    "cpu_speed = 100\n";
+static const SettingOption SETTINGS[] = {
+    {"bios", NULL, NULL, "default",
+     "A BIOS option of the set, as MAME names it (unibios40, japan, asia, ...),\n"
+     "or default for MAME's (euro). A recompiled game with its set built in keeps\n"
+     "the BIOS it was built with (with mode = aes, the AES's default, built in\n"
+     "beside it).", 0},
+    {"mode", "Console", "mvs=MVS (arcade)|aes=AES (home)", "mvs",
+     "mvs = the arcade board, as MAME runs the sets; aes = the home console,\n"
+     "with the AES BIOS from aes.zip beside the set (then bios is one of its\n"
+     "options: asia, japan, unibios40, ...). The AES has no backup RAM (SET.nv)\n"
+     "and keeps its own save states (SET.aes.state). Games save to the memory\n"
+     "card, aes.card beside the sets, one card for every game.", 0},
+    SETTING_CPU_SPEED,
+    {NULL, NULL, NULL, NULL, NULL, 0},
+};
 
 static char bios_name[32];
 static int aes_mode;
@@ -198,6 +197,7 @@ static int frame(const InputFrame *input, uint32_t *rgb, float *samples, int max
         if (input->pad[p] & PAD_SELECT)  /* the coin, as on the other arcade boards */
             machine.coins &= (uint8_t)~(p ? NEOGEO_COIN2 : NEOGEO_COIN1);
     }
+    machine.overclock = cpu_speed;  /* the menu may change it */
     neogeo_machine_frame(&machine);
     memcpy(rgb, machine.frame, sizeof(machine.frame));
     int16_t sound[2 * NEOGEO_AUDIO_MAX];

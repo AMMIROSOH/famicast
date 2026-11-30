@@ -20,7 +20,7 @@ retrocast/
   core/              shared by every system
     input_log.c      input recordings, pad bits
     detect.c         which system a file is for, from its bytes; system_detect.c: the same as a program
-    frontend/        sdl3_main.c settings.c tv_frame.c; system.h: a system's interface (System)
+    frontend/        sdl3_main.c settings.c menu.c tv_frame.c; system.h: a system's interface (System)
     recomp/          template.c: instruction templates and their PC markers
   cpu/               CPUs, one folder each, shared by every system with that CPU
     README.md        what cpu/ holds and how a system uses a CPU
@@ -190,7 +190,12 @@ that are its own. The frontend does the rest.
 The emulator runs on its own
 thread, so window moves and device changes do not stall the sound.
 Settings come from `<program>.ini` next to the program (`settings.c`);
-`retrocast` keeps one per system (`nes.ini`, `gb.ini`, ...).
+`retrocast` keeps one per system (`nes.ini`, `gb.ini`, ...). Each setting is
+one entry in a table (`SettingOption`: the window's in `settings.c`, a
+system's as `SETTINGS` in its `frontend.c`): its key, default, help and
+values. The table writes the file's comments and defaults, and gives the
+menu (`menu.c`, Esc) its line and description; a change in the menu is
+written to the file at once.
 Scaling is done by the frontend (fit, integer or stretch), so the optional
 TV frame (`tv_frame.c`) and the picture scale together.
 

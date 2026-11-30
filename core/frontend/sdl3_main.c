@@ -375,7 +375,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     static uint32_t fb[MAX_W * MAX_H];
-    Menu menu = {.heading = heading};
+    Menu menu = {.heading = heading, .system_name = sys->detector->name, .system = sys->settings, .ini = ini_path};
     int running = 1, menu_hold = 0;
     while (running && !SDL_GetAtomicInt(&emu.done)) {
         SDL_Event e;
@@ -384,7 +384,7 @@ int main(int argc, char **argv) {
             if (e.type == SDL_EVENT_KEY_DOWN && (e.key.key == SDLK_ESCAPE || menu.open)) {
                 MenuAction act = e.key.key == SDLK_ESCAPE ? (menu.open ? MENU_RESUME : MENU_NONE) : menu_key(&menu, e.key.key);
                 if (e.key.key == SDLK_ESCAPE && !menu.open) {  /* open: the game pauses, its sound too */
-                    menu.open = 1, menu.line = 0, menu.status[0] = 0;
+                    menu_show(&menu);
                     SDL_SetAtomicInt(&emu.paused, 1);
                     if (audio) SDL_PauseAudioStreamDevice(audio);
                 }
@@ -392,6 +392,20 @@ int main(int argc, char **argv) {
                 if (act == MENU_SAVE || act == MENU_LOAD)
                     SDL_strlcpy(menu.status, state(&emu, act == MENU_LOAD, text, sizeof text), sizeof menu.status);
                 if (act == MENU_RESET) SDL_SetAtomicInt(&emu.reset, 1);
+                if (act == MENU_SET) {  /* a live setting: the window's here, the system's by its setting() */
+                    const char *key = menu.changed->key, *value = menu.changed_value;
+                    int on = 0;
+                    if (!strcmp(key, "scale")) cfg.scale = !strcmp(value, "integer") ? SCALE_INTEGER : !strcmp(value, "stretch") ? SCALE_STRETCH : SCALE_FIT;
+                    else if (!strcmp(key, "fullscreen") && settings_bool(value, &on)) SDL_SetWindowFullscreen(win, on);
+                    else if (!strcmp(key, "tv_frame") && settings_bool(value, &on)) {
+                        if (frame_tex) SDL_DestroyTexture(frame_tex), frame_tex = NULL;
+                        if (on) frame_tex = make_tv_frame(ren, width, lines);
+                    } else {
+                        SDL_LockMutex(emu.lock);
+                        sys->setting(key, value);
+                        SDL_UnlockMutex(emu.lock);
+                    }
+                }
                 if (act == MENU_QUIT) running = 0;
                 if (act == MENU_RESUME || act == MENU_RESET || act == MENU_LOAD) {  /* back to the game */
                     menu.open = 0;

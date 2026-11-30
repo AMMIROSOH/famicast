@@ -66,7 +66,8 @@ Keyboard: arrows, X = A, Z = B, (S = X, A = Y, Q = L, W = R for pads
 that have them), Enter = Start, Right Shift = Select,
 F5 = reset, F2 / F4 = save / load state, F6 = next disk side (FDS),
 F10 = TV frame, F11 or Alt+Enter = fullscreen, Esc = the menu (the game
-pauses: resume, save and load state, reset, quit).
+pauses: resume, save and load state, reset, quit; the settings, saved to
+the .ini at once).
 Gamepads work too: players 1-4 in the order connected (3 and 4 in the
 CPS-1 games that have them).
 Genesis pad: A, B, C = keyboard A, Z, X (gamepad West, South, East);

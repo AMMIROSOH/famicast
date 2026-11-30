@@ -88,52 +88,263 @@ static void draw(Font *f, SDL_Renderer *ren, float x, float y, const char *s, SD
     }
 }
 
-static const struct { const char *label; MenuAction action; } items[] = {
+
+static float width_of(Font *f, const char *s) {
+    float x = 0, y = 0;
+    stbtt_aligned_quad q;
+    for (; *s; s++)
+        if (*s >= FIRST && *s < FIRST + GLYPHS) stbtt_GetPackedQuad(f->glyph, ATLAS, ATLAS, *s - FIRST, &x, &y, &q, 0);
+    return x;
+}
+
+
+/* text in lines no wider than width (words kept whole; the help's '\n' are
+ * the file's line breaks, so a space here), at most max lines. */
+static void draw_wrapped(Font *f, SDL_Renderer *ren, float x, float y, float width, float step, int max,
+                         const char *s, SDL_Color c) {
+    char line[256] = "", word[64];
+    int n = 0;
+    while (*s && n < max) {
+        size_t len = 0;
+        while (*s == ' ' || *s == '\n') s++;
+        while (s[len] && s[len] != ' ' && s[len] != '\n' && len < sizeof word - 1) len++;
+        if (!len) break;
+        SDL_snprintf(word, sizeof word, "%.*s", (int)len, s);
+        char next[256];
+        SDL_snprintf(next, sizeof next, "%s%s%s", line, *line ? " " : "", word);
+        if (*line && width_of(f, next) > width) {  /* this word starts the next line */
+            draw(f, ren, x, y + n++ * step, line, c);
+            SDL_strlcpy(line, word, sizeof line);
+        } else {
+            SDL_strlcpy(line, next, sizeof line);
+        }
+        s += len;
+        if (!*s || n == max) break;
+    }
+    if (*line && n < max) draw(f, ren, x, y + n * step, line, c);
+}
+
+static const struct { const char *label; MenuAction action; } actions[] = {
     {"Resume", MENU_RESUME}, {"Save state", MENU_SAVE}, {"Load state", MENU_LOAD},
     {"Reset", MENU_RESET},   {"Quit", MENU_QUIT},
 };
-enum { ITEMS = sizeof items / sizeof *items };
+enum { ACTIONS = sizeof actions / sizeof *actions };
+
+/* Tabs: 0 the game's actions; then the lists with something to show: the
+ * system's (list 0), the window's (list 1). */
+static int list_of(const Menu *m, int tab) {
+    if (tab == 0) return -1;
+    return tab == 1 && m->count[0] ? 0 : 1;
+}
+static int tab_count(const Menu *m) { return m->count[0] ? 3 : 2; }
+static const SettingOption *table_of(const Menu *m, int list) { return list == 0 ? m->system : settings_options; }
+static const char *tab_name(const Menu *m, int tab) {
+    return tab == 0 ? "Game" : list_of(m, tab) == 0 ? m->system_name : "Video";
+}
+static int rows_in(const Menu *m, int tab) { return tab == 0 ? ACTIONS : m->count[list_of(m, tab)]; }
+static const SettingOption *option_at(const Menu *m, int list, int row) { return &table_of(m, list)[m->index[list][row]]; }
+
+/* Characters before c (or the end). */
+static size_t until(const char *s, char c) {
+    size_t n = 0;
+    while (s[n] && s[n] != c) n++;
+    return n;
+}
+
+/* The n-th of a choices string ("a=Name|b|..."): its value and its name. 0 past the end. */
+static int choice(const char *choices, int n, char *value, size_t vsize, char *name, size_t nsize) {
+    for (int i = 0; *choices; i++) {
+        size_t len = until(choices, '|');
+        if (i == n) {
+            size_t eq = until(choices, '=');
+            size_t vlen = eq < len ? eq : len;
+            SDL_snprintf(value, vsize, "%.*s", (int)vlen, choices);
+            if (eq < len) SDL_snprintf(name, nsize, "%.*s", (int)(len - eq - 1), choices + eq + 1);
+            else SDL_snprintf(name, nsize, "%.*s", (int)vlen, choices);
+            return 1;
+        }
+        choices += len + (choices[len] == '|');
+    }
+    return 0;
+}
+
+/* The same setting? "on" and "1" are (settings_bool). */
+static int same(const char *a, const char *b) {
+    int x, y;
+    return !SDL_strcmp(a, b) || (settings_bool(a, &x) && settings_bool(b, &y) && x == y);
+}
+
+static int index_of(const SettingOption *o, const char *current) {
+    char value[MENU_VALUE], name[64];
+    for (int i = 0; choice(o->choices, i, value, sizeof value, name, sizeof name); i++)
+        if (same(value, current)) return i;
+    return -1;
+}
+
+void menu_show(Menu *m) {
+    m->open = 1, m->tab = 0, m->status[0] = 0;
+    m->line[0] = 0;
+    for (int list = 0; list < 2; list++) {  /* the settings with a menu line, and their values in the file */
+        const SettingOption *o = table_of(m, list);
+        m->count[list] = 0;
+        for (int i = 0; o && o[i].key && m->count[list] < MENU_OPTIONS; i++) {
+            if (!o[i].label || !o[i].choices) continue;
+            int row = m->count[list]++;
+            m->index[list][row] = i;
+            if (!settings_value(m->ini, m->system, o[i].key, m->value[list][row], MENU_VALUE)) m->value[list][row][0] = 0;
+        }
+    }
+}
 
 MenuAction menu_key(Menu *m, SDL_Keycode key) {
-    if (key == SDLK_UP) m->line = (m->line + ITEMS - 1) % ITEMS;
-    if (key == SDLK_DOWN) m->line = (m->line + 1) % ITEMS;
-    if (key == SDLK_RETURN || key == SDLK_KP_ENTER) return items[m->line].action;
+    const int tabs = tab_count(m);
+    if (key == SDLK_Q || key == SDLK_PAGEUP) m->tab = (m->tab + tabs - 1) % tabs, m->status[0] = 0;
+    if (key == SDLK_E || key == SDLK_PAGEDOWN || key == SDLK_TAB) m->tab = (m->tab + 1) % tabs, m->status[0] = 0;
+    const int rows = rows_in(m, m->tab);
+    int *line = &m->line[m->tab];
+    if (*line >= rows) *line = 0;
+    if (key == SDLK_UP) *line = (*line + rows - 1) % rows;
+    if (key == SDLK_DOWN) *line = (*line + 1) % rows;
+    const int list = list_of(m, m->tab);
+    if (list < 0) return key == SDLK_RETURN || key == SDLK_KP_ENTER ? actions[*line].action : MENU_NONE;
+    if (key != SDLK_LEFT && key != SDLK_RIGHT && key != SDLK_RETURN && key != SDLK_KP_ENTER) return MENU_NONE;
+
+    /* the next or the last value, written to the file */
+    const SettingOption *o = option_at(m, list, *line);
+    char *current = m->value[list][*line], value[MENU_VALUE], name[64];
+    int count = 0;
+    while (choice(o->choices, count, value, sizeof value, name, sizeof name)) count++;
+    int at = index_of(o, current);
+    at = at < 0 ? 0 : (at + (key == SDLK_LEFT ? count - 1 : 1)) % count;
+    choice(o->choices, at, value, sizeof value, name, sizeof name);
+    if (settings_set(m->ini, m->system, o->key, value)) {
+        SDL_snprintf(m->status, sizeof m->status, "Could not write %s", m->ini);
+        return MENU_NONE;
+    }
+    SDL_strlcpy(current, value, MENU_VALUE);
+    m->changed = o;
+    SDL_strlcpy(m->changed_value, value, sizeof m->changed_value);
+    if (o->live) {
+        SDL_snprintf(m->status, sizeof m->status, "%s: %s", o->label, name);
+        return MENU_SET;
+    }
+    SDL_snprintf(m->status, sizeof m->status, "%s: %s, when the game is opened again", o->label, name);
     return MENU_NONE;
 }
 
 void menu_draw(Menu *m, SDL_Renderer *ren) {
     int w, h;
     if (!SDL_GetCurrentRenderOutputSize(ren, &w, &h)) return;
-    const float line = h / 14.0f;  /* a row's height: the menu follows the window */
-    font_size(&text, ren, (int)(line * 0.55f));
-    font_size(&small, ren, (int)(line * 0.42f));
+    const float lh = h / 16.0f;  /* a row: the menu follows the window */
+    font_size(&text, ren, (int)(lh * 0.55f));
+    font_size(&small, ren, (int)(lh * 0.42f));
     const SDL_Color white = {255, 255, 255, 255}, gold = {255, 210, 80, 255}, dim = {150, 155, 170, 255};
-    const float pad = line * 0.6f;
-    SDL_FRect box = {w * 0.25f, 0, w * 0.5f, line * (ITEMS + 3.4f)};
-    box.y = (h - box.h) / 2;
+    const float pad = lh * 0.6f;
+    const int list = list_of(m, m->tab);
+    /* a wide window: the picked setting's help in a panel on the right; else under the list */
+    const int side = list >= 0 && w > h * 1.25f;
+    const float margin = side ? 0.08f : w < h ? 0.04f : 0.15f;  /* a narrow window: nearly all of it */
+    SDL_FRect box = {w * margin, h * 0.1f, w * (1 - 2 * margin), h * 0.8f};
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 110);  /* the game dimmed behind */
     SDL_RenderFillRect(ren, NULL);
     SDL_SetRenderDrawColor(ren, 10, 12, 20, 230);
     SDL_RenderFillRect(ren, &box);
 
-    float y = box.y + pad * 0.7f;
-    char heading[64];
-    SDL_strlcpy(heading, m->heading ? m->heading : "", sizeof heading);  /* long titles: cut */
+    /* the game, then the tabs: Q < ... > E */
+    float y = box.y + pad * 0.5f;
+    char heading[80];
+    SDL_strlcpy(heading, m->heading ? m->heading : "", sizeof heading);
     draw(&small, ren, box.x + pad, y, heading, dim);
-    y += line * 0.9f;
-    SDL_SetRenderDrawColor(ren, 255, 255, 255, 40);
-    SDL_RenderFillRect(ren, &(SDL_FRect){box.x, y, box.w, 1});
-    y += line * 0.35f;
-    for (int i = 0; i < ITEMS; i++, y += line) {
-        if (i == m->line) {
-            SDL_SetRenderDrawColor(ren, 255, 210, 80, 40);
-            SDL_RenderFillRect(ren, &(SDL_FRect){box.x + pad * 0.5f, y, box.w - pad, line * 0.9f});
-        }
-        draw(&text, ren, box.x + pad, y + line * 0.14f, items[i].label, i == m->line ? gold : white);
+    y += lh * 0.7f;
+    /* too wide for the box: the small font; still too wide: only the picked tab */
+    const float room = box.w - pad * 2 - lh * 1.4f, gap = lh * 0.7f;
+    float wide = 0;
+    for (int t = 0; t < tab_count(m); t++) wide += width_of(&text, tab_name(m, t)) + gap;
+    Font *tf = wide - gap <= room ? &text : &small;
+    if (tf == &small) {
+        wide = 0;
+        for (int t = 0; t < tab_count(m); t++) wide += width_of(&small, tab_name(m, t)) + gap;
     }
-    draw(&small, ren, box.x + pad, y + line * 0.25f,
-         m->status[0] ? m->status : "Up/Down: pick   Enter: do   Esc: back", dim);
+    const int only = wide - gap > room;
+    float x = box.x + pad;
+    draw(&small, ren, x, y + lh * 0.08f, "Q", dim);
+    x += gap;
+    for (int t = 0; t < tab_count(m); t++) {
+        if (only && t != m->tab) continue;
+        const char *name = tab_name(m, t);
+        float tw = width_of(tf, name);
+        draw(tf, ren, x, y + (tf == &small ? lh * 0.08f : 0), name, t == m->tab ? gold : dim);
+        if (t == m->tab) {
+            SDL_SetRenderDrawColor(ren, 255, 210, 80, 255);
+            SDL_RenderFillRect(ren, &(SDL_FRect){x, y + lh * 0.72f, tw, SDL_max(1.0f, lh * 0.05f)});
+        }
+        x += tw + gap;
+    }
+    draw(&small, ren, x, y + lh * 0.08f, "E", dim);
+    SDL_SetRenderDrawColor(ren, 255, 255, 255, 40);
+    SDL_RenderFillRect(ren, &(SDL_FRect){box.x, y + lh * 0.95f, box.w, 1});
+
+    /* the rows: as many as fit, scrolled to keep the picked one in view */
+    const int count = rows_in(m, m->tab);
+    int *line = &m->line[m->tab], *top = &m->top[m->tab];
+    if (*line >= count) *line = 0;
+    const float first = y + lh * 1.3f, bottom = box.y + box.h - lh * 1.1f;
+    const float help_h = list >= 0 && !side ? lh * 1.7f : 0;  /* under the list: two lines of help */
+    const int rows = SDL_max(1, (int)((bottom - help_h - first) / lh));
+    if (*line < *top) *top = *line;
+    if (*line >= *top + rows) *top = *line - rows + 1;
+    if (*top > count - rows) *top = SDL_max(0, count - rows);
+    const float list_w = (side ? box.w * 0.58f : box.w) - pad * 2 - lh * 0.3f;
+    for (int i = *top; i < count && i < *top + rows; i++) {
+        const float ry = first + (i - *top) * lh, ty = ry + lh * 0.14f;
+        if (i == *line) {
+            SDL_SetRenderDrawColor(ren, 255, 210, 80, 40);
+            SDL_RenderFillRect(ren, &(SDL_FRect){box.x + pad * 0.5f, ry, list_w + pad * 0.5f, lh * 0.9f});
+        }
+        const SDL_Color c = i == *line ? gold : white;
+        if (list < 0) {
+            draw(&text, ren, box.x + pad, ty, actions[i].label, c);
+            continue;
+        }
+        const SettingOption *o = option_at(m, list, i);
+        draw(&text, ren, box.x + pad, ty, o->label, c);
+        char value[MENU_VALUE], name[64], shown[80];
+        const char *current = m->value[list][i];
+        int at = index_of(o, current);
+        if (at >= 0) choice(o->choices, at, value, sizeof value, name, sizeof name);
+        else SDL_strlcpy(name, current, sizeof name);  /* a value only the file has: as written */
+        SDL_snprintf(shown, sizeof shown, i == *line ? "<  %s  >" : "%s", name);
+        const float room = list_w - width_of(&text, o->label) - lh * 0.5f;  /* no room beside the label: smaller */
+        Font *vf = width_of(&text, shown) <= room ? &text : &small;
+        draw(vf, ren, box.x + pad + list_w - width_of(vf, shown), ty + (vf == &small ? lh * 0.08f : 0), shown, c);
+    }
+    if (count > rows) {  /* the scroll bar */
+        const float bx = box.x + pad + list_w + lh * 0.25f, track = rows * lh;
+        SDL_SetRenderDrawColor(ren, 255, 255, 255, 30);
+        SDL_RenderFillRect(ren, &(SDL_FRect){bx, first, SDL_max(2.0f, lh * 0.08f), track});
+        SDL_SetRenderDrawColor(ren, 255, 210, 80, 200);
+        SDL_RenderFillRect(ren, &(SDL_FRect){bx, first + track * *top / count, SDL_max(2.0f, lh * 0.08f), track * rows / count});
+    }
+    if (list >= 0 && count) {  /* what the picked setting does */
+        const SettingOption *o = option_at(m, list, *line);
+        const float step = lh * 0.55f;
+        if (side) {
+            const float px = box.x + pad + list_w + lh * 0.9f;
+            SDL_SetRenderDrawColor(ren, 255, 255, 255, 25);
+            SDL_RenderFillRect(ren, &(SDL_FRect){px - lh * 0.4f, first, 1, bottom - first});
+            draw(&text, ren, px, first + lh * 0.14f, o->label, white);
+            draw_wrapped(&small, ren, px, first + lh * 1.1f, box.x + box.w - pad - px, step,
+                         (int)((bottom - first - lh * 1.1f) / step), o->help, dim);
+        } else {
+            const float under = first + SDL_min(count, rows) * lh + lh * 0.3f;  /* the space the list leaves */
+            draw_wrapped(&small, ren, box.x + pad, under, box.w - pad * 2, step, (int)((bottom - under) / step), o->help, dim);
+        }
+    }
+    const char *help = m->status[0] ? m->status
+                       : list >= 0 ? "Up/Down: pick   Left/Right: change   Q/E: tab   Esc: back"
+                                   : "Up/Down: pick   Enter: do   Q/E: tab   Esc: back";
+    draw(&small, ren, box.x + pad, box.y + box.h - lh * 0.8f, help, m->status[0] ? gold : dim);
 }
 
 void menu_free(void) {

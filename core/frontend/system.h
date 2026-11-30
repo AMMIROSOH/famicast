@@ -33,9 +33,11 @@ typedef struct {
      * extensions and the detector over the file's bytes (core/detect.h) */
     const SystemDetector *detector;
     const char *app;          /* the settings file is <app>.ini next to the program */
-    /* The system's own settings: offered every key the frontend does not
-     * know (1 = taken), and appended to the default settings file. */
-    const char *settings;
+    /* The system's own settings (settings.h): written in the default
+     * settings file and shown in the menu's system tab. setting() is offered
+     * every key the frontend does not know (1 = taken); a live one's call,
+     * made while the game runs, takes effect at once. */
+    const SettingOption *settings;
     int (*setting)(const char *key, const char *value);
     /* Load the game: `path` from the command line, or NULL for the one the
      * program embeds. Called after the settings are loaded. 0 on success,

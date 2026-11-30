@@ -121,7 +121,7 @@ names drop "(...)"/"[...]" tags from the file name.
 
 ## Controls and settings
 Keyboard (player 1): arrows, X = A, Z = B, S = X, A = Y, Q = L, W = R,
-Enter = Start, Right Shift = Select, F5 = reset, Esc = the menu (pause, states, reset, quit). Gamepads:
+Enter = Start, Right Shift = Select, F5 = reset, Esc = the menu (pause, states, reset, quit, settings). Gamepads:
 in the order connected, players 1-4 (3 and 4 where the game has them,
 CPS-1 and CPS-2), hot-plug; D-pad or left stick, East =
 A, South = B, North = X, West = Y, shoulders = L and R, Back = Select,
