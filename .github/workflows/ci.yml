@@ -75,6 +75,17 @@ jobs:
           gcc -std=c11 -Wall -Wextra -Werror -DM68K_PREFIX=cps2_ -DZ80_PREFIX=cps2_ \
             -Icore -Icore/audio -Icore/devices -Icpu/m68k -Icpu/z80 -Isystems/cps2/runtime \
             -c "$RUNNER_TEMP/cps2-native.c" -o "$RUNNER_TEMP/cps2-native.o"
+      # The window code (systems/*/frontend.c) is built with gcc only in the release,
+      # which has no WERROR: compile it here with SDL3's headers (the release's tag).
+      - name: Compile the window code with gcc, warnings as errors
+        run: |
+          git clone --quiet --depth 1 --branch release-3.4.20 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl3"
+          for f in systems/*/frontend.c; do
+            d=$(dirname "$f")
+            gcc -std=c11 -O2 -Wall -Wextra -Werror -c -o /dev/null -DAPP_NAME='"check"' \
+              -I"$RUNNER_TEMP/sdl3/include" -Icore -Icore/frontend -Icore/audio -Icore/devices \
+              -Icpu/m68k -Icpu/z80 -Icpu/6502 -Icpu/sm83 -I"$d/runtime" -I"$d" "$f"
+          done
       # computed here once: Windows checkouts have CRLF line endings, so hashFiles differs there
       - id: key
         run: echo "key=test-data-${{ hashFiles('tests/fetch_test_roms.py') }}" >> "$GITHUB_OUTPUT"
