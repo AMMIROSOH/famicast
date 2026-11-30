@@ -9,7 +9,10 @@
 #include <stdint.h>
 
 #include "huc6280_cpu.h"
+#include "psg.h"
 #include "video.h"
+
+enum { PCE_AUDIO_MAX = 4096 };  /* stereo frames held between pce_take_audio calls */
 
 /* Pad bits as pce_frame takes them (1 = pressed). */
 enum { PAD_I = 1, PAD_II = 2, PAD_SELECT = 4, PAD_RUN = 8, PAD_UP = 16, PAD_RIGHT = 32, PAD_DOWN = 64, PAD_LEFT = 128 };
@@ -17,6 +20,10 @@ enum { PAD_I = 1, PAD_II = 2, PAD_SELECT = 4, PAD_RUN = 8, PAD_UP = 16, PAD_RIGH
 typedef struct Pce {
     Huc6280 cpu;
     PceVideo video;
+    Psg psg;
+    unsigned psg_rest;        /* master clocks not yet run by the PSG (under 6) */
+    int16_t audio[2 * PCE_AUDIO_MAX];
+    unsigned audio_count;     /* stereo frames waiting in audio */
     uint8_t ram[0x2000];
     uint8_t *rom;             /* owned; banks of 8 KB */
     size_t rom_size;
@@ -46,5 +53,7 @@ int pce_load(Pce *m, const uint8_t *data, size_t size);
 void pce_reset(Pce *m);
 void pce_frame(Pce *m, uint8_t pad);  /* runs until the frame's last line is drawn */
 void pce_free(Pce *m);
+/* Moves up to max stereo frames of sound (PSG_RATE, psg.h) to out; returns how many. */
+unsigned pce_take_audio(Pce *m, int16_t *out, unsigned max);
 
 #endif

@@ -1,7 +1,8 @@
 /* pce_headless ROM FRAMES OUT.ppm [PRESS...]: runs a HuCard image for
  * FRAMES frames and writes the last picture. A PRESS is FRAME:PADS, the pad
  * bits (pce.h, hex) held from that frame on, e.g. 300:8 holds Run from
- * frame 300 (0 releases). PCE_EVERY=N: also OUT-<frame>.ppm every N frames. */
+ * frame 300 (0 releases). PCE_EVERY=N: also OUT-<frame>.ppm every N frames.
+ * PCE_WAV=PATH: the sound, as a WAV (stereo, PSG_RATE). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +37,10 @@ int main(int argc, char **argv) {
     const char *every_s = getenv("PCE_EVERY");
     long every = every_s ? strtol(every_s, NULL, 10) : 0;
     uint8_t pad = 0;
+    const char *wav_path = getenv("PCE_WAV");
+    FILE *wav = wav_path ? capture_wav_open(wav_path) : NULL;
+    if (wav_path && !wav) { perror(wav_path); return 1; }
+    static int16_t sound[2 * PCE_AUDIO_MAX];
     for (long f = 0; f < frames; f++) {
         for (int i = 4; i < argc; i++) {
             long at;
@@ -43,12 +48,15 @@ int main(int argc, char **argv) {
             if (sscanf(argv[i], "%ld:%x", &at, &bits) == 2 && at == f) pad = (uint8_t)bits;
         }
         pce_frame(&m, pad);
+        unsigned n = pce_take_audio(&m, sound, PCE_AUDIO_MAX);
+        if (wav) capture_wav_samples(wav, sound, n * 2);
         if (every && (f + 1) % every == 0) {
             char path[1024];
             snprintf(path, sizeof path, "%.*s-%ld.ppm", (int)(strlen(argv[3]) - 4), argv[3], f + 1);
             if (save(path)) return 1;
         }
     }
+    if (wav && capture_wav_close(wav, PSG_RATE, 2)) { perror(wav_path); return 1; }
     int r = save(argv[3]);
     printf("%s: %ld frames, PC $%04X, %dx%d\n", argv[1], frames, m.cpu.pc, m.video.width, PCE_HEIGHT);
     pce_free(&m);
