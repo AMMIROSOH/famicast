@@ -72,6 +72,8 @@ typedef struct {
     uint8_t *executed;          /* optional: a byte per code address, set where the interpreter ran */
     uint64_t deadline, native_clocks;
     uint32_t code_size;         /* neogeo_code_size */
+    uint32_t overclock;         /* the 68000's speed in percent, set after init: 0 or 100 = 12 MHz */
+    uint32_t overclock_rest;    /* the clocks' remainder, below overclock */
     Z80 audio;
     const RomGame *game;
     const uint8_t *program, *bios, *audio_bios, *audio_rom, *fix, *fix_bios, *sprites, *zoom;

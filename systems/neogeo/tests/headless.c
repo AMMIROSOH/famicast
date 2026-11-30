@@ -18,7 +18,9 @@
  * NEOGEO_MODE=aes runs the set on an AES with the AES BIOS from aes.zip (the
  * BIOS argument is then one of its options); mvs (the default) as MAME does.
  * NEOGEO_CARD=PATH inserts an AES memory card, read from PATH when it is there
- * (2 KiB), written back at the end; without it no card is in, as in MAME. */
+ * (2 KiB), written back at the end; without it no card is in, as in MAME.
+ * NEOGEO_CPU_SPEED=PERCENT runs the 68000 faster (100 to 400), as cpu_speed
+ * in neogeo.ini. */
 #include "machine.h"
 
 #include <stdio.h>
@@ -221,6 +223,16 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s: could not start the machine\n", game->id);
         return 1;
     }
+    const char *speed = getenv("NEOGEO_CPU_SPEED");
+    if (speed) {
+        char *end;
+        long percent = strtol(speed, &end, 10);
+        if (*end || percent < 100 || percent > 400) {
+            fputs("NEOGEO_CPU_SPEED: a percent from 100 to 400\n", stderr);
+            return 2;
+        }
+        machine->overclock = (uint32_t)percent;
+    }
     const char *rtc = getenv("NEOGEO_RTC");
     if (rtc) {
         unsigned y, mo, d, h, mi, se, w;
@@ -259,6 +271,7 @@ int main(int argc, char **argv)
             return 1;
         }
         memcpy(reference->rtc.time, machine->rtc.time, sizeof(reference->rtc.time));
+        reference->overclock = machine->overclock;
     }
 #else
     if (diff) {
