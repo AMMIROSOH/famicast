@@ -14,8 +14,9 @@ static const uint16_t program[] = {
     0x33fc, 0x7002, 0x003c, 0x0000,          /* 10c move.w #$7002,$3c0000   fix column 0, row 2 */
     0x33fc, 0x1041, 0x003c, 0x0002,          /* 114 move.w #$1041,$3c0002   tile $041, palette 1 */
     0x33fc, 0x4f00, 0x0040, 0x0022,          /* 11c move.w #$4f00,$400022   palette 1, colour 1: red */
-    0x13c0, 0x0030, 0x0001,                  /* 124 move.b d0,$300001       watchdog */
-    0x60f8,                                  /* 12a bra.s $124 */
+    0x5281,                                  /* 124 addq.l #1,d1            the loops run */
+    0x13c0, 0x0030, 0x0001,                  /* 126 move.b d0,$300001       watchdog */
+    0x60f6,                                  /* 12c bra.s $124 */
 };
 static const uint16_t vblank[] = {
     0x5279, 0x0010, 0x0000,                  /* 140 addq.w #1,$100000 */
@@ -185,6 +186,24 @@ int main(int argc, char **argv)
             ++failures;
         }
 #undef LATCH
+    }
+    /* cpu_speed: at 200% the 68000 runs the loop twice as often, the frames the same */
+    uint32_t loops[2];
+    for (int i = 0; i < 2; ++i) {
+        neogeo_machine_init(machine, &rom);
+        machine->overclock = i ? 200 : 100;
+        for (int f = 0; f < 10; ++f)
+            neogeo_machine_frame(machine);
+        loops[i] = machine->cpu.d[1];
+        if ((machine->work[0] << 8 | machine->work[1]) != 10) {
+            printf("FAIL cpu_speed %u%%: %u vblanks in 10 frames\n", machine->overclock,
+                   (unsigned)(machine->work[0] << 8 | machine->work[1]));
+            ++failures;
+        }
+    }
+    if (loops[1] < loops[0] * 19 / 10 || loops[1] > loops[0] * 21 / 10) {
+        printf("FAIL cpu_speed 200%%: %u loops, %u at 100%%\n", (unsigned)loops[1], (unsigned)loops[0]);
+        ++failures;
     }
     if (!failures)
         puts("neogeo machine: all checks passed");

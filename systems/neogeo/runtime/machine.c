@@ -583,13 +583,18 @@ static void run_until(NeoMachine *s, uint64_t until)
             if (!block && s->executed && !c->stopped && !c->trace && !c->ipl && !c->ipl_seen)
                 s->executed[pc] = 1;
         }
+        const volatile uint64_t before = c->cycles;  /* volatile: kept across the longjmp */
         if (block) {
-            uint64_t before = c->cycles;
             if (!setjmp(c->abort))
                 block(c);
             s->native_clocks += c->cycles - before;
         } else {
             m68k_step(c);
+        }
+        if (s->overclock > 100) {  /* a faster 68000: its work costs less of the machine's time */
+            uint64_t scaled = (c->cycles - before) * 100 + s->overclock_rest;
+            c->cycles = before + scaled / s->overclock;
+            s->overclock_rest = (uint32_t)(scaled % s->overclock);
         }
     }
 }

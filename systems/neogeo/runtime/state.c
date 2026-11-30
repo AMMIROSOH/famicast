@@ -123,6 +123,7 @@ int neogeo_state_load(NeoMachine *s, const char *path, char *error, size_t error
     copy->recomp = s->recomp;
     copy->executed = s->executed;
     copy->native_clocks = s->native_clocks;
+    copy->overclock = s->overclock;  /* a setting, not the machine's state */
     copy->ym_trace = s->ym_trace;
     copy->ym_trace_context = s->ym_trace_context;
     if (fix)

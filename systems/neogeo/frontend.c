@@ -25,10 +25,15 @@ static const char SETTINGS[] =
     "# asia, japan, unibios40, ...). The AES has no backup RAM (SET.nv) and keeps its\n"
     "# own save states (SET.aes.state). Games save to the memory card, aes.card beside\n"
     "# the sets, one card for every game.\n"
-    "mode = mvs\n";
+    "mode = mvs\n"
+    "\n"
+    "# cpu_speed: the 68000's speed in percent of the real 12 MHz (100 to 400). Above\n"
+    "# 100 the slowdown in busy scenes goes; some games may then run wrong.\n"
+    "cpu_speed = 100\n";
 
 static char bios_name[32];
 static int aes_mode;
+static unsigned cpu_speed = 100;
 
 static NeoMachine machine;
 static RomSet rom;
@@ -136,6 +141,7 @@ static int open_game(const char *path, const Settings *settings, SysInfo *info, 
         return snprintf(error, error_size, "%s: the folder's path is too long for its saves", id), 1;
     }
     loaded = 1;
+    machine.overclock = cpu_speed;
     if (aes)  /* the AES keeps no SET.nv, the MVS no card */
         nv_path[0] = 0;
     else
@@ -213,6 +219,11 @@ static int setting(const char *key, const char *value)
 {
     if (!strcmp(key, "mode") && (!strcmp(value, "mvs") || !strcmp(value, "aes")))
         return aes_mode = !strcmp(value, "aes"), 1;
+    if (!strcmp(key, "cpu_speed")) {
+        char *end;
+        long percent = strtol(value, &end, 10);
+        return *end || percent < 100 || percent > 400 ? 0 : (cpu_speed = (unsigned)percent, 1);
+    }
     if (strcmp(key, "bios") || strlen(value) >= sizeof(bios_name))
         return 0;
     snprintf(bios_name, sizeof bios_name, "%s", strcmp(value, "default") ? value : "");

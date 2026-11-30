@@ -146,6 +146,13 @@ Shift inserts a coin. Gamepads use the same layout. To use another BIOS, set
 `bios = unibios40` (a wrong name shows the set's options) in `neogeo.ini` beside
 `retrocast`. `default` is MAME's (`euro`).
 
+The real 68000 runs at 12 MHz, and games slow down when a busy scene (Metal
+Slug's bosses) needs more than a frame of its time, on the hardware and in MAME.
+`cpu_speed = 200` in `neogeo.ini` (`NEOGEO_CPU_SPEED=200` for `neogeo_headless`)
+runs it at twice that, from 100 to 400 percent; the video, the Z80 and the sound
+keep their speed. The slowdown goes, but a game timed to the CPU may run wrong,
+and frames no longer match MAME's.
+
 `mode = aes` in `neogeo.ini` runs the set on the AES home console (#117) instead.
 It needs `aes.zip` beside the set and not `neogeo.zip`. `bios` is then an AES
 option (`asia`, `japan`, `unibios40`, ...). The AES reports itself as one on the
