@@ -88,7 +88,7 @@ function(nes_recompile name rom)
             # no file dependency: runtime changes do not re-trace every game
             DEPENDS "${rom}"
             WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-            COMMENT "Tracing ${name} in the interpreter (${AUTO_HINTS_FRAMES} frames)")
+            COMMENT "Tracing ${name} in the interpreter (${AUTO_HINTS_FRAMES} frames)" VERBATIM)
         list(APPEND hint_args --misses ${trace} --save-hints ${GEN_DIR}/${name}.toml)
     endif()
     set(played ${CMAKE_BINARY_DIR}/${name}.misses)
@@ -104,7 +104,7 @@ function(nes_recompile name rom)
         COMMAND nesrecomp "${rom}" -o ${out} ${hint_args} ${bios_args}
         DEPENDS "${rom}" ${hints} ${trace} ${played} nesrecomp
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-        COMMENT "Recompiling ${name}")
+        COMMENT "Recompiling ${name}" VERBATIM)
     add_library(${name}_code STATIC ${out})
     # bus helpers out of line in generated code: thousands of blocks with them
     # inlined outgrow the CPU caches (Kirby: 8.6 -> 4.6 MB, 19.9x -> 23.4x, systems/nes/docs/verification-log.md)
