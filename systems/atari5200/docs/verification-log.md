@@ -68,12 +68,12 @@ With `EMBED_ROM=OFF`, run `game_headless BIOS ROM 240 --diff`. The real
 BIOS is supplied at runtime. `AUTO_HINTS` traces a direct cartridge boot
 through the cartridge's entry vector, using a synthetic bootstrap. To
 collect entries from the real BIOS or from a longer run, record a trace
-alongside the ROM before configuring. Trace files are tied to the cartridge
-hash.
+in the build folder as `<game-target>.trace` before configuring. Trace files
+are tied to the cartridge hash.
 
 ```sh
 cmake --build build-a52 --target atari5200_headless
-build-a52/atari5200_headless BIOS /path/game.a52 240 --trace /path/game.a52.trace
+build-a52/atari5200_headless BIOS /path/game.a52 240 --trace build-a52/game.trace
 ```
 
 The shared 6502 emitter builds blocks with constant cartridge bytes. Each
@@ -87,7 +87,9 @@ ANTIC DMA.
 compiled block, checks CPU state after the block, and compares the machine
 state at frame boundaries. The test cartridge executes randomized 6502
 instructions, switches banks through both reads and writes, and checks
-that POKEY timer IRQs arrive. The MAME comparison script also accepts
+that POKEY timer IRQs stop a compiled block midstream. CTest requires at
+least 70% of CPU cycles to run in generated code. The MAME comparison
+script also accepts
 `--diff` for a build of its synthetic cartridge.
 
 The synthetic recompile matched MAME on all 15 steady-state frames. Pac-Man

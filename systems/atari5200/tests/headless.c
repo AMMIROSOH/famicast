@@ -113,6 +113,9 @@ int main(int argc, char **argv) {
         printf("compiled instructions=%llu blocks=%llu\n",
                (unsigned long long)machine.recomp.instructions,
                (unsigned long long)machine.recomp.blocks);
+        printf("compiled cycles=%llu total cycles=%llu\n",
+               (unsigned long long)machine.recomp.cycles,
+               (unsigned long long)machine.cpu.cycles);
         if (diff && !machine.recomp.instructions) {
             fprintf(stderr, "--diff executed no recompiled instructions\n");
             failed = 1;

@@ -114,7 +114,9 @@ static unsigned step(A52Machine *m) {
         if (m->recomp.trace) cpu6502_trace_mark(m->recomp.trace, bank, cpu->pc);
         Cpu6502Block fn = m->recomp.program ? m->recomp.program->lookup(bank, cpu->pc) : NULL;
         if (fn) {
+            uint64_t before = cpu->cycles;
             unsigned count = fn(cpu);
+            m->recomp.cycles += cpu->cycles - before;
             m->recomp.instructions += count;
             ++m->recomp.blocks;
             return count;

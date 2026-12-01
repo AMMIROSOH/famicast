@@ -3,20 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static unsigned randomized(uint8_t *out) {
-    static const uint8_t op[] = {
-        0xa9, 0xa2, 0xa0, 0x69, 0xe9, 0x29, 0x09, 0x49, 0xc9, 0xe0, 0xc0,
-        0x85, 0xa5, 0x65, 0xe6, 0xc6, 0x06, 0x66
-    };
-    uint32_t rng = 0x6502e1u;
-    for (unsigned i = 0; i < 96; ++i) {
-        rng = rng * 1664525u + 1013904223u;
-        unsigned ix = (rng >> 16) % (sizeof op / sizeof op[0]);
-        out[2 * i] = op[ix];
-        out[2 * i + 1] = (uint8_t)(ix < 11 ? rng >> 24 : 0xa0 + (rng >> 24 & 31));
-    }
-    return 192;
-}
+#include "../../../cpu/6502/tests/random_code.h"
 
 static int write_file(const char *path, const uint8_t *data, size_t size) {
     FILE *f = fopen(path, "wb");
@@ -43,7 +30,8 @@ int main(int argc, char **argv) {
     uint8_t *fixed = rom + 0x8000;
     const uint8_t main[] = {
         0x78, 0xd8, 0xa2, 0xff, 0x9a, /* SEI, CLD, LDX #$FF, TXS */
-        0xa9, 0, 0x85, 0x80, 0x85, 0x82,
+        0xa9, 0, 0x85, 0x80, 0x85, 0x82, 0x85, 0xc1,
+        0xa9, 0xa0, 0x85, 0xc0, /* Indirect address $00A0. */
         0x20, 0, 0x40, /* Call bank 0, which hands off to bank 1. */
         0xa5, 0x80, 0xc9, 0x5a, 0xf0, 1, 0x02, /* Verify the bank 1 marker. */
         0xa9, 3, 0x8d, (POKEY + 15) & 255, POKEY >> 8,
@@ -51,7 +39,9 @@ int main(int argc, char **argv) {
         0xa9, 0, 0x8d, POKEY & 255, POKEY >> 8,
         0x8d, (POKEY + 9) & 255, POKEY >> 8,
         0xa9, 1, 0x8d, (POKEY + 14) & 255, POKEY >> 8,
-        0x58, 0xa2, 0x80,                         /* CLI, LDX #$80 */
+        /* The IRQ becomes pending during the straight-line block after CLI.
+         * Several ordinary instructions must remain in this same block. */
+        0x58, 0xa2, 0x80, 0xea, 0xea, 0xea, 0xea, 0xea,
         0xa5, 0x82, 0xd0, 4, 0xca, 0xd0, 0xf9, 0x02, /* Jam unless IRQ arrives. */
         0x4c, 5, 0x80
     };

@@ -23,15 +23,15 @@ function(atari7800_recompile name rom)
     set(out "${GEN_DIR}/${name}.c")
     set(args "")
     set(trace "")
-    if(EXISTS "${rom}.trace")
-        set(trace "${rom}.trace")
+    if(EXISTS "${CMAKE_BINARY_DIR}/${name}.trace")
+        set(trace "${CMAKE_BINARY_DIR}/${name}.trace")
     elseif(AUTO_HINTS)
         set(trace "${GEN_DIR}/${name}.trace")
         set(trace_args "${rom}" --frames ${AUTO_HINTS_FRAMES})
         add_custom_command(OUTPUT "${trace}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${GEN_DIR}"
             COMMAND atari7800_headless ${trace_args} --trace "${trace}"
-            DEPENDS "atari7800_headless" "${rom}" ${firmware}
+            DEPENDS "atari7800_headless" "${rom}"
             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" VERBATIM)
     endif()
     if(trace)
@@ -65,7 +65,10 @@ if(TESTS)
         atari7800_recompile(atari7800_fixture "${fixture}")
     endfunction()
     atari7800_test_recompile()
-    add_test(NAME atari7800_recompiler COMMAND atari7800_fixture_headless --embedded --frames 20 --diff)
+    add_test(NAME atari7800_recompiler COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAM=$<TARGET_FILE:atari7800_fixture_headless>"
+        "-DARGS=--embedded;--frames;20;--diff"
+        -P "${CMAKE_SOURCE_DIR}/cmake/check_atari_recompile.cmake")
     foreach(test cart machine pokey)
         add_executable(atari7800_${test}_tests tests/${test}_tests.c)
         target_link_libraries(atari7800_${test}_tests PRIVATE atari7800_core)

@@ -125,6 +125,34 @@ static int dma_halts_writes(void) {
     return 0;
 }
 
+static int recompiler_fetch_guards(void) {
+    memset(&machine, 0, sizeof machine);
+    CHECK(a52_cart_init(&machine.cart, rom, sizeof rom) == 0);
+
+    machine.cycle = 1;
+    CHECK(a52_block_ready(&machine, 0x4000));
+    for (unsigned cycle = 2; cycle < 8; ++cycle) {
+        machine.cycle = cycle;
+        CHECK(!a52_block_ready(&machine, 0x4000));
+        CHECK(a52_block_ready(&machine, 0x8000));
+    }
+    machine.cycle = 8;
+    CHECK(a52_block_ready(&machine, 0x4000));
+    machine.dma = 1;
+    CHECK(!a52_block_ready(&machine, 0x4000));
+    machine.dma = 0;
+    machine.wsync = 1;
+    CHECK(!a52_block_ready(&machine, 0x4000));
+
+    CHECK(a52_code_byte(&machine.cart, 0, 0x4ff5) >= 0);
+    CHECK(a52_code_byte(&machine.cart, 0, 0x4ffa) >= 0);
+    for (unsigned i = 0; i < 4; ++i) {
+        CHECK(a52_code_byte(&machine.cart, i, (uint16_t)(0x4ff6 + i)) < 0);
+        CHECK(a52_code_byte(&machine.cart, i, (uint16_t)(0x5ff6 + i)) < 0);
+    }
+    return 0;
+}
+
 int main(void) {
     int regressions = mode3_descenders();
     regressions |= bitmap_dma_replay();
@@ -132,6 +160,7 @@ int main(void) {
     regressions |= special_text_modes();
     regressions |= vertical_scroll_edges();
     regressions |= dma_halts_writes();
+    regressions |= recompiler_fetch_guards();
     if (regressions) return 1;
     CHECK(a52_init(&machine, rom, 8192, NULL, 0) != 0);
     CHECK(a52_init(&machine, rom, 8193, bios, sizeof bios) != 0);

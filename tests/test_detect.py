@@ -205,6 +205,37 @@ CPS2_ZIP = os.path.join(os.path.dirname(CPS1), "CAPCOM - Play System II", "sfa.z
 SCRIPT = os.path.join(ROOT, "cmake", "detect_system.cmake")
 
 
+class TestAtariCMake(unittest.TestCase):
+    def test_cartridges(self):
+        # The runtime detectors arrive with the Atari frontend. Exercise
+        # only CMake here, including explicit extensions and CART mapper IDs.
+        a78 = bytearray(128 + 4096)
+        a78[1:10] = b"ATARI7800"
+        a78[49:53] = (4096).to_bytes(4, "big")
+        cart = b"CART" + (20).to_bytes(4, "big") + bytes(8 + 4096)
+        unsupported = b"CART" + (255).to_bytes(4, "big") + bytes(8 + 4096)
+        cases = [
+            ("signed.bin", a78, "atari7800"),
+            ("raw.a78", bytes(4096), "atari7800"),
+            ("raw.a52", bytes(4096), "atari5200"),
+            ("raw.5200", bytes(4096), "atari5200"),
+            ("supported.car", cart, "atari5200"),
+            ("unsupported.car", unsupported, None),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            for name, data, want in cases:
+                with self.subTest(file=name):
+                    path = os.path.join(directory, name)
+                    with open(path, "wb") as file:
+                        file.write(data)
+                    result = subprocess.run(["cmake", "-DFILE=" + path, "-P", SCRIPT],
+                                            capture_output=True, text=True)
+                    if want is None:
+                        self.assertNotEqual(result.returncode, 0, result.stderr)
+                    else:
+                        self.assertEqual((result.returncode, result.stderr.strip()), (0, want))
+
+
 class TestCps1(unittest.TestCase):
     """A CPS-1 zip is matched to the game table (systems/cps1/runtime/games.c)
     by its files' CRCs: the C detector and the CMake rule, which reads the

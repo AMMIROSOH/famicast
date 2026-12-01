@@ -25,7 +25,7 @@ static inline void cpu6502_trace_mark(Cpu6502Trace *trace, unsigned bank, uint16
 typedef struct {
     const Cpu6502Program *program;
     Cpu6502Trace *trace;
-    uint64_t instructions, blocks;
+    uint64_t instructions, blocks, cycles;
 } Cpu6502RecompRun;
 
 uint32_t cpu6502_rom_hash(const uint8_t *image, size_t size);

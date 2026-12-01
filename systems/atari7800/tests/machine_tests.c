@@ -15,7 +15,18 @@ static uint8_t zone_dma(void *ctx, uint16_t address) {
     return address == 3 ? 0x80 : 0;
 }
 
+static int recompiler_pokey_overlay(void) {
+    static A78Machine m;
+    CHECK(a78_block_ready(&m, 0x4000));
+    m.pokey_config.base[0] = 0x4000;
+    CHECK(!a78_block_ready(&m, 0x4000));
+    CHECK(!a78_block_ready(&m, 0x7fff));
+    CHECK(a78_block_ready(&m, 0x8000));
+    return 0;
+}
+
 int main(void) {
+    CHECK(recompiler_pokey_overlay() == 0);
     static uint8_t rom[32768];
     static A78Machine m;
     /* Paint the background and stop on a loop. */
