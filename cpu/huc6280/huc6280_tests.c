@@ -48,7 +48,7 @@ void huc6280_write(Huc6280 *c, uint32_t a, uint8_t v) {
     mem[a] = v;
     log_cycle(2, a, v);
 }
-void huc6280_idle(Huc6280 *c) { (void)c; log_cycle(0, 0, 0); }
+void huc6280_clock(Huc6280 *c) { (void)c; log_cycle(0, 0, 0); }
 
 typedef struct {
     uint8_t a, x, y, s, p, mpr[8];

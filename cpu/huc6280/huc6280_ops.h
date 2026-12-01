@@ -11,15 +11,25 @@ static inline uint32_t phys(const Huc6280 *c, uint16_t a) {
 /* The interrupt sample at the end of every cycle (huc6280_step takes it). */
 static inline void sample(Huc6280 *c) { c->pending = (c->p & HUC_FLAG_I) ? 0 : c->irq; }
 
+/* The bus's time for one cycle. */
+static inline void pass(Huc6280 *c) {
+    if ((c->wait -= c->step[c->fast]) <= 0) huc6280_clock(c);
+}
+
 static inline uint8_t rd(Huc6280 *c, uint16_t a) {
     c->cycles++;
-    uint8_t v = huc6280_read(c, phys(c, a));
+    const uint8_t *p = c->read_map[c->mpr[a >> 13]];
+    uint8_t v;
+    if (p) v = p[a & 0x1FFF], pass(c);
+    else v = huc6280_read(c, phys(c, a));
     sample(c);
     return v;
 }
 static inline void wr(Huc6280 *c, uint16_t a, uint8_t v) {
     c->cycles++;
-    huc6280_write(c, phys(c, a), v);
+    uint8_t *p = c->write_map[c->mpr[a >> 13]];
+    if (p) p[a & 0x1FFF] = v, pass(c);
+    else huc6280_write(c, phys(c, a), v);
     sample(c);
 }
 static inline void wp(Huc6280 *c, uint32_t physical, uint8_t v) {  /* ST0-2: the VDC, not mapped */
@@ -29,9 +39,11 @@ static inline void wp(Huc6280 *c, uint32_t physical, uint8_t v) {  /* ST0-2: the
 }
 static inline void idle(Huc6280 *c) {
     c->cycles++;
-    huc6280_idle(c);
+    pass(c);
     sample(c);
 }
+/* A code byte known when recompiling (in ROM: reading it has no effect). */
+static inline uint8_t fetch_k(Huc6280 *c, uint16_t a, uint8_t k) { (void)a; idle(c); return k; }
 static inline void push(Huc6280 *c, uint8_t v) { wr(c, 0x2100 | c->s, v); c->s--; }
 static inline uint8_t pull(Huc6280 *c) { c->s++; return rd(c, 0x2100 | c->s); }
 
