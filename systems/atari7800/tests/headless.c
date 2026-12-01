@@ -41,7 +41,9 @@ static size_t load(const char *path, uint8_t *bytes, size_t capacity) {
 
 int main(int argc, char **argv) {
     static uint8_t image[4 * 1024 * 1024 + 128], bios[16384];
-    static A78Machine machine;
+    static A78Machine machine, reference;
+    const char *trace = NULL;
+    int diff = 0;
     const char *ppm = NULL, *bios_path = NULL, *indices = NULL, *audio = NULL;
     unsigned long frames = 60;
     int compatibility = 0;
@@ -52,9 +54,14 @@ int main(int argc, char **argv) {
             compatibility = 1;
             continue;
         }
+        if (!strcmp(option, "--diff")) {
+            diff = 1;
+            continue;
+        }
         if (i + 1 == argc) goto usage;
         const char *arg = argv[++i];
-        if (!strcmp(option, "--ppm")) ppm = arg;
+        if (!strcmp(option, "--trace")) trace = arg;
+        else if (!strcmp(option, "--ppm")) ppm = arg;
         else if (!strcmp(option, "--indices")) indices = arg;
         else if (!strcmp(option, "--audio")) audio = arg;
         else if (!strcmp(option, "--bios")) bios_path = arg;
@@ -66,7 +73,7 @@ int main(int argc, char **argv) {
     }
     size_t size = load(argv[1], image, sizeof image);
     if (compatibility) {
-        if (bios_path || indices || audio) goto usage;
+        if (bios_path || indices || audio || trace || diff) goto usage;
         return a78_run_2600(image, size, frames, ppm);
     }
     const uint8_t *rom = image;
@@ -104,6 +111,23 @@ int main(int argc, char **argv) {
     if (indices && ppm && !strcmp(indices, ppm)) goto usage;
     if (audio && ((indices && !strcmp(audio, indices)) || (ppm && !strcmp(audio, ppm))))
         goto usage;
+    if (trace && (!strcmp(trace, argv[1]) || (bios_path && !strcmp(trace, bios_path)) ||
+                  (indices && !strcmp(trace, indices)) ||
+                  (ppm && !strcmp(trace, ppm)) || (audio && !strcmp(trace, audio)))) goto usage;
+#ifdef ATARI_RECOMPILED
+    machine.recomp.code = atari_recompiled;
+#endif
+    if (diff && !machine.recomp.code) {
+        fprintf(stderr, "--diff requires a recompiled build\n");
+        return 2;
+    }
+    if (diff) {
+        memcpy(&reference, &machine, sizeof reference);
+        reference.cpu.bus = &reference;
+        reference.recomp = (AtariRecomp){0};
+    }
+    static uint8_t traced[ATARI_TRACE_BYTES];
+    if (trace) machine.recomp.trace = traced;
     FILE *capture = indices ? fopen(indices, "wb") : NULL;
     if (indices && !capture) {
         perror(indices);
@@ -117,7 +141,10 @@ int main(int argc, char **argv) {
     }
     int failed = 0;
     for (unsigned long i = 0; i < frames; ++i) {
-        a78_frame(&machine);
+        if (a78_diff_frame(&machine, diff ? &reference : NULL)) {
+            failed = 1;
+            break;
+        }
         if (capture && fwrite(machine.maria.pixels, 1, sizeof machine.maria.pixels, capture)
                        != sizeof machine.maria.pixels) {
             perror(indices);
@@ -147,6 +174,23 @@ int main(int argc, char **argv) {
         perror(audio);
         failed = 1;
     }
+    if (trace && !failed) {
+        FILE *file = fopen(trace, "wb");
+        if (!file) {
+            perror(trace);
+            return 1;
+        }
+        if (fwrite(traced, sizeof traced, 1, file) != 1) failed = 1;
+        if (fclose(file)) failed = 1;
+        if (failed) fprintf(stderr, "could not write trace %s\n", trace);
+    }
+    if (machine.recomp.code) {
+        printf("compiled instructions=%llu\n", (unsigned long long)machine.recomp.compiled);
+        if (diff && !machine.recomp.compiled) {
+            fprintf(stderr, "--diff executed no recompiled instructions\n");
+            failed = 1;
+        }
+    }
     if (failed) return 1;
     if (ppm) {
         FILE *f = fopen(ppm, "wb");
@@ -165,7 +209,7 @@ int main(int argc, char **argv) {
     return machine.cpu.jammed ? 1 : 0;
 
 usage:
-    fprintf(stderr, "usage: atari7800_headless ROM [--2600 | --bios FILE] [--frames N] [--ppm FILE] [--indices FILE] [--audio FILE]\n"
+    fprintf(stderr, "usage: atari7800_headless ROM [--2600 | --bios FILE] [--frames N] [--ppm FILE] [--indices FILE] [--audio FILE] [--trace FILE] [--diff]\n"
                     "  --audio writes 44100 Hz mono signed 16-bit little-endian PCM.\n"
                     "  --indices writes one byte per pixel for each 320x240 Atari 7800 frame.\n");
     return 2;

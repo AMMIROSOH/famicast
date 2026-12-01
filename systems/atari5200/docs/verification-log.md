@@ -53,6 +53,38 @@ changes, precise DMA contention, and retail frame parity remain open. POKEY
 timer interrupts and sound generation reuse the common core. Analog controller
 and keypad behavior are pending.
 
+## P4 6502 recompiler
+
+Record a profile with the headless interpreter and rebuild with that profile.
+The same game and BIOS inputs are passed to the recompiled executable.
+
+```sh
+cmake -S . -B build-a52 -DSYSTEMS=atari5200 -DFRONTEND=OFF
+cmake --build build-a52 --target atari5200_headless
+build-a52/atari5200_headless BIOS ROM 240 --trace build-a52/atari5200.trace
+cmake -S . -B build-a52
+cmake --build build-a52 --target atari5200_headless
+build-a52/atari5200_headless BIOS ROM 240 --diff
+```
+
+The generated C selects a translated instruction using its PC and the opcode
+fetched through the live machine bus. Operands and dummy accesses still go
+through that bus. Interrupt entry and instructions absent from the profile
+use the interpreter. This also handles a PC whose opcode changes after a bank
+switch or a write to RAM.
+
+`--diff` compares CPU state after each instruction and machine state at frame
+boundaries. It reports the executed recompiled-instruction count and fails if
+the run did not execute any generated code. The CTest fixture traces and
+recompiles a synthetic program that changes an opcode in RAM and uses decimal
+ADC. It includes a synthetic BIOS boot.
+
+The P4 synthetic comparison matched MAME on all 15 steady-state frames while
+running generated code. Pac-Man, Centipede, Galaxian and Bounty Bob Strikes
+Back! each ran for 1,200 frames under `--diff` and reproduced their existing
+Retrocast frame captures byte for byte. The retail MAME results above still
+apply.
+
 ## References
 
 - [Altirra Hardware Reference Manual](https://www.atari800xl.eu/docs/reference/altirra-hardware-reference-manual.pdf)

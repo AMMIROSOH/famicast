@@ -1,4 +1,6 @@
 #include "machine.h"
+#include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 static uint8_t memory(void *bus, uint16_t address) {
@@ -90,12 +92,41 @@ int a52_init(A52Machine *m, const uint8_t *rom, size_t size,
     return 0;
 }
 
-void a52_frame(A52Machine *m) {
+static void step(A52Machine *m) {
+    if (m->cpu.jammed) {
+        if (m->dma) --m->dma;
+        tick(m);
+    } else if (m->recomp.code || m->recomp.trace) {
+        cpu_step_dispatch(&m->cpu, atari_dispatch, &m->recomp);
+    } else cpu_step(&m->cpu);
+}
+
+int a52_diff_frame(A52Machine *m, A52Machine *reference) {
     unsigned frame = m->frames;
     while (m->frames == frame) {
-        if (m->cpu.jammed) {
-            if (m->dma) --m->dma;
-            tick(m);
-        } else cpu_step(&m->cpu);
+        unsigned pc = m->cpu.pc;
+        step(m);
+        if (!reference) continue;
+        step(reference);
+        if (memcmp(&m->cpu, &reference->cpu, offsetof(Cpu, bus)) ||
+            memcmp((const unsigned char *)&m->cpu + offsetof(Cpu, open_bus),
+                   (const unsigned char *)&reference->cpu + offsetof(Cpu, open_bus),
+                   sizeof(Cpu) - offsetof(Cpu, open_bus)) ||
+            m->frames != reference->frames) {
+            fprintf(stderr, "Atari diff: CPU or frame timing diverged at $%04x, cycle %llu\n",
+                    pc, (unsigned long long)m->cpu.cycles);
+            return -1;
+        }
     }
+    if (reference && memcmp((const unsigned char *)m + offsetof(A52Machine, cart),
+                            (const unsigned char *)reference + offsetof(A52Machine, cart),
+                            offsetof(A52Machine, recomp) - offsetof(A52Machine, cart))) {
+        fprintf(stderr, "Atari diff: machine state diverged at frame %u\n", m->frames);
+        return -1;
+    }
+    return 0;
+}
+
+void a52_frame(A52Machine *m) {
+    (void)a52_diff_frame(m, NULL);
 }

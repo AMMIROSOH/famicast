@@ -15,6 +15,7 @@
 #define cpu_write CPU6502_CAT(CPU6502_PREFIX, cpu_write)
 #define cpu_reset CPU6502_CAT(CPU6502_PREFIX, cpu_reset)
 #define cpu_step CPU6502_CAT(CPU6502_PREFIX, cpu_step)
+#define cpu_step_dispatch CPU6502_CAT(CPU6502_PREFIX, cpu_step_dispatch)
 #endif
 
 /* Status register bits, real 6502 layout (systems/nes/docs/6502-traps.md). B and U exist only in
@@ -55,5 +56,9 @@ void cpu_write(Cpu *c, uint16_t addr, uint8_t v);
 
 void cpu_reset(Cpu *c);  /* 7-cycle reset sequence; PC from $FFFC */
 void cpu_step(Cpu *c);   /* one instruction, or one interrupt entry */
+
+/* Called after the real opcode fetch. Return nonzero if the instruction ran. */
+typedef int (*Cpu6502Dispatch)(void *context, Cpu *cpu, uint16_t pc, uint8_t opcode);
+void cpu_step_dispatch(Cpu *c, Cpu6502Dispatch dispatch, void *context);
 
 #endif

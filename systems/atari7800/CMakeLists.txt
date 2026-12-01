@@ -13,7 +13,10 @@ add_library(atari7800_compat STATIC tests/compat.c
 target_include_directories(atari7800_compat PRIVATE ../atari2600/runtime)
 target_link_libraries(atari7800_compat PRIVATE atari7800_compat_cpu core)
 target_link_libraries(atari7800_headless PRIVATE atari7800_compat)
+atari6502_link_headless_profile(atari7800)
+
 if(TESTS)
+    atari6502_diff_test(atari7800)
     foreach(test cart machine pokey)
         add_executable(atari7800_${test}_tests tests/${test}_tests.c)
         target_link_libraries(atari7800_${test}_tests PRIVATE atari7800_core)
