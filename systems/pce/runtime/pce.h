@@ -25,10 +25,20 @@ typedef struct Pce {
     int16_t audio[2 * PCE_AUDIO_MAX];
     unsigned audio_count;     /* stereo frames waiting in audio */
     uint8_t ram[0x2000];
+    /* The CD-ROM interface unit MAME's PC Engine always has (so the I/O
+     * port's bit 7 reads 0): 64 KB of RAM at banks $80-$87 and the 2 KB
+     * backup RAM at $F7, locked by reading $1803, unlocked by writing $1807
+     * with bit 7 set; locked, it reads $FF. It starts formatted (an empty
+     * directory, as MAME's); not saved to a file yet (P5). */
+    uint8_t cd_ram[0x10000];
+    uint8_t bram[0x800];
+    uint8_t bram_locked, bram_status;
     uint8_t *rom;             /* owned; banks of 8 KB */
     size_t rom_size;
     const uint8_t *bank[128]; /* physical banks $00-$7F */
     int sf2;                  /* Street Fighter II's mapper: $1FF0-$1FF3 picks the upper 512 KB */
+    int populous;             /* Populous: 32 KB of RAM on the card at banks $40-$43 */
+    uint8_t cart_ram[0x8000];
     int japan;                /* the I/O port's region bit: 1 = PC Engine; 0 (default) = TurboGrafx-16,
                                * which US games require and the Japanese ones tried run on */
 
@@ -43,6 +53,7 @@ typedef struct Pce {
     uint64_t clock;           /* master clocks since power-on */
     uint64_t line_end;        /* when the current line ends */
     int line;                 /* 0-262; 0 = the start of vsync */
+    int point;                /* the next point of the line to reach (video.h) */
     int frame_done;
 } Pce;
 

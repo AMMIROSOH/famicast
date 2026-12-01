@@ -231,9 +231,12 @@ void huc6280_body(int op, Lines *o) {
         if (alternate) lines_add(o, "    n++;");
         lines_add(o, "} while (--len);");
         lines_add(o, "idle(c);");
-        lines_add(o, "c->x = pull(c);");
-        lines_add(o, "c->a = pull(c);");
-        lines_add(o, "c->y = pull(c);");
+        /* The pulls read the stack, but X, A and Y keep their values: a
+         * transfer over the stack page does not change them (MAME; Battle
+         * Royale clears all of RAM with TAI). Mesen2 takes the bytes read. */
+        lines_add(o, "pull(c);");
+        lines_add(o, "pull(c);");
+        lines_add(o, "pull(c);");
         return;
     }
     if (!strcmp(mn, "JMP")) {

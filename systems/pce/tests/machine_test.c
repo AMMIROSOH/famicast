@@ -28,7 +28,11 @@ static const uint8_t CODE[] = {  /* at $E000 */
     0x58, 0x80, 0xFE,                    /* CLI; BRA * */
 };
 static const uint8_t VBLANK[] = {0xAD, 0x00, 0x00, 0xEE, 0x00, 0x20, 0x40};  /* LDA $0000; INC $2000; RTI */
-static const uint8_t TIMER[] = {0x8D, 0x03, 0x14, 0xEE, 0x01, 0x20, 0x40};   /* STA $1403; INC $2001; RTI */
+static const uint8_t TIMER[] = {
+    0xA9, 0x04, 0x8D, 0x02, 0x14, 0x58,  /* mask timer; CLI */
+    0x9C, 0x02, 0x14, 0x9C, 0x03, 0x14,  /* unmask; acknowledge before re-entry */
+    0xEE, 0x01, 0x20, 0x40,              /* INC $2001; RTI */
+};
 
 static uint8_t rom[0x2000];
 static Pce m;
@@ -50,12 +54,21 @@ int main(void) {
     CHECK(m.ram[0] == 2);
     /* the timer: every 2 x 1,024 fast cycles, 6,144 master clocks; two frames hold 116.9 */
     CHECK(m.ram[1] >= 110 && m.ram[1] <= 117);
-    /* the display starts 2 + 1 + 15 + 2 lines after vsync: picture row 6 */
-    const uint32_t *row = &m.video.frame[6 * PCE_MAX_WIDTH];
+    /* The display starts 2 + 1 + 15 + 2 = 20 lines after vsync and the picture at line 22
+     * (PCE_FIRST_LINE): rows 0-5 are the tile's rows 2-7, row 6 the next row of tiles. */
+    const uint32_t *row = &m.video.frame[0];
     CHECK(m.video.width == 256);
     CHECK(row[0] == 0x0000FF && row[7] == 0x0000FF);  /* the tile, colour 1 */
     CHECK(row[8] == 0xFF0000);                       /* BAT[1]: tile 0 is blank here: the backdrop */
-    CHECK(m.video.frame[5 * PCE_MAX_WIDTH] == 0);    /* above the display: the border, black */
+    CHECK(m.video.frame[5 * PCE_MAX_WIDTH] == 0x0000FF && m.video.frame[6 * PCE_MAX_WIDTH] == 0xFF0000);
+    CHECK(m.video.frame[241 * PCE_MAX_WIDTH] == 0);  /* line 0, in vsync: the border, black */
+    video_line(&m.video, m.video.start - 2);
+    CHECK(m.video.raster == 64);
+    vdc_write(&m.video, 0, 8);  /* BYR */
+    vdc_write(&m.video, 2, 5);
+    CHECK(m.video.bg_y == 5);
+    video_line(&m.video, m.video.start - 1);
+    CHECK(m.video.raster == 65 && m.video.bg_y == 5);
     if (!failures) puts("pce machine: all checks passed");
     pce_free(&m);
     return failures != 0;
