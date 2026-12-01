@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright holders: Brad Oliver, Eric Smith, Juergen Buchmueller (MAME).
+// Borrow timing, channel stepping and polynomial logic adapted from MAME's
+// src/devices/sound/pokey.cpp, including work by the A7800 contributors.
+
 #include "pokey.h"
 
 enum {
@@ -33,18 +38,17 @@ static void clock_pair(Pokey *chip, unsigned low, int joined) {
         if (joined) increment(chip, high, 1);
         else reload(chip, low);
         clock_output(chip, low);
-        if (low == 2) chip->filter[0] = chip->output[0];
+        if (low == 2) chip->filter[0] = chip->audctl & FILTER_1 ? chip->output[0] : 1;
     }
     if (chip->borrow[high] && --chip->borrow[high] == 0) {
         if (joined) reload(chip, low);
         reload(chip, high);
         clock_output(chip, high);
-        if (low == 2) chip->filter[1] = chip->output[1];
+        if (low == 2) chip->filter[1] = chip->audctl & FILTER_2 ? chip->output[1] : 1;
     }
 }
 
-void pokey_tick(Pokey *chip) {
-    if (!(chip->skctl & 3)) return;
+static void clock_counters(Pokey *chip, unsigned ctl) {
     unsigned p4 = chip->poly4, p5 = chip->poly5;
     unsigned p9 = chip->poly9, p17 = chip->poly17;
     chip->poly4 = ((p4 << 1) | (~((p4 >> 2) ^ (p4 >> 3)) & 1)) & 15;
@@ -55,7 +59,6 @@ void pokey_tick(Pokey *chip) {
 
     if (++chip->clock28 == 28) chip->clock28 = 0;
     if (++chip->clock114 == 114) chip->clock114 = 0;
-    unsigned ctl = chip->audctl;
     int base_tick = (ctl & CLOCK_15KHZ ? chip->clock114 : chip->clock28) == 0;
     if (ctl & FAST_1) increment(chip, 0, ctl & JOIN_12 ? 7 : 4);
     else if (base_tick) increment(chip, 0, 1);
@@ -63,6 +66,12 @@ void pokey_tick(Pokey *chip) {
     else if (base_tick) increment(chip, 2, 1);
     if (base_tick && !(ctl & JOIN_12)) increment(chip, 1, 1);
     if (base_tick && !(ctl & JOIN_34)) increment(chip, 3, 1);
+}
+
+void pokey_tick(Pokey *chip) {
+    unsigned ctl = chip->audctl;
+    if (chip->skctl & 3) clock_counters(chip, ctl);
+    /* Reset stops the clocks while in-flight borrows continue to propagate. */
     clock_pair(chip, 2, ctl & JOIN_34);
     clock_pair(chip, 0, ctl & JOIN_12);
 }
@@ -91,7 +100,7 @@ void pokey_write(Pokey *chip, unsigned reg, uint8_t value) {
             reload(chip, channel);
             chip->output[channel] = 0;
         }
-        chip->filter[0] = chip->filter[1] = 0;
+        chip->filter[0] = chip->filter[1] = 1;
         break;
     case 14:
         chip->irq_enable = value & 7;
@@ -115,8 +124,7 @@ unsigned pokey_level(const Pokey *chip) {
     for (unsigned channel = 0; channel < 4; ++channel) {
         unsigned control = chip->control[channel];
         unsigned signal = chip->output[channel];
-        if (channel < 2 && (chip->audctl & (channel == 0 ? FILTER_1 : FILTER_2)))
-            signal ^= chip->filter[channel];
+        if (channel < 2) signal ^= chip->filter[channel];
         if (signal || (control & VOLUME_ONLY)) level += control & 15;
     }
     return level;

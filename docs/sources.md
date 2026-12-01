@@ -74,6 +74,7 @@ detail yet.
 | [MAME](https://github.com/mamedev/mame) 0.289 `cps1.cpp`: `init_pang3` (the decryption's bit rules), `init_pang3b` and the pang3 machine (the EEPROM at $80017A), the bootlegs' inits (`init_sf2hack`, `init_sf2rk`, `init_sf2thndr`, `init_sf2rb`, `init_sf2rb2`, `init_sf2dongb`, `init_sf2ceblp`, `init_pang3b4`, `init_dinohunt`), the ROM_CONTINUE / ROM_RELOAD / ROM_IGNORE / ROM_LOAD32_BYTE layouts; `cps1_v.cpp`'s bootleg_kludge handling | `systems/cps1/runtime/cps1.c`, `load.c`, `video.c`, `games.c` | BSD-3 / GPL-2: no code copied, behaviour re-expressed | read; checked by `cps1_tests` and the boot test |
 | Jorge Cwik, "68000 DIVU/DIVS timing" (the division cycle algorithms); flamewing's BCD flag formulas (the undocumented N and V of ABCD/SBCD/NBCD) | `cpu/m68k/m68k_ops.h` (`divu_clocks`, `divs_clocks`, `f_abcd`, `f_sbcd`) | docs | from memory, checked against SingleStepTests m68000 |
 | [SingleStepTests/65x02 `nes6502/v1`](https://github.com/SingleStepTests/65x02/tree/main/nes6502), pinned at commit `b9cfa8b2` | 10,000 tests per opcode with the bus access of every cycle; interpreter check (M2) | MIT | read |
+| [MAME POKEY](https://github.com/mamedev/mame/blob/master/src/devices/sound/pokey.cpp) | `core/audio/pokey.c` (borrow timing, channel stepping, polynomial generators and filter latch behavior) | BSD-3-Clause (Brad Oliver, Eric Smith, Juergen Buchmueller) | adapted and checked with a synthetic tone against MAME |
 
 ## Prior art
 | Source | What we took | License | Status |
