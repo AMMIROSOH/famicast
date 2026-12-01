@@ -65,8 +65,10 @@ static void tick(A78Machine *m, unsigned clocks) {
             unsigned count = m->tia.sample_count;
             a26_tia_tick(&m->tia);
             if (m->tia.sample_count != count && (m->pokey_config.base[0] || m->pokey_config.base[1])) {
+                /* Point sampling can alias high POKEY tones at the output rate. */
                 unsigned level = pokey_level(&m->pokey[0]) + pokey_level(&m->pokey[1]);
                 unsigned chips = m->pokey_config.base[0] && m->pokey_config.base[1] ? 2 : 1;
+                /* Average the TIA and installed POKEYs to keep full-scale output in range. */
                 m->tia.samples[count] = (m->tia.samples[count] + (float)level / 60.0f) /
                                         (float)(chips + 1);
             }
