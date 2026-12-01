@@ -3,6 +3,8 @@
  * core (from memory); the HuCard mappings as MAME's pce_cart. */
 #include "pce.h"
 
+#include "zip.h"  /* zip_crc32 */
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -30,10 +32,22 @@ static void tick(Pce *m, unsigned clocks) {
             }
         }
     }
-    while (m->clock >= m->line_end) {
-        video_line(&m->video, m->line);
-        m->line_end += PCE_LINE_CLOCKS;
-        if (++m->line == PCE_LINES) m->line = 0, m->frame_done = 1;
+    for (;;) {
+        uint64_t start = m->line_end - PCE_LINE_CLOCKS;
+        if (m->point == 0 && m->clock >= start + VBLANK_AT) {
+            video_vblank_point(&m->video, m->line);
+            m->point = 1;
+        } else if (m->point == 1 && m->clock >= start + RASTER_AT) {
+            video_raster_point(&m->video);
+            m->point = 2;
+        } else if (m->point == 2 && m->clock >= m->line_end) {
+            video_line(&m->video, m->line);
+            m->line_end += PCE_LINE_CLOCKS;
+            m->point = 0;
+            if (++m->line == PCE_LINES) m->line = 0, m->frame_done = 1;
+        } else {
+            break;
+        }
     }
     update_irq(m);
 }
@@ -71,6 +85,10 @@ int pce_load(Pce *m, const uint8_t *data, size_t size) {
     if (m->rom[0x1FFF] < 0xE0 && reverse(m->rom[0x1FFF]) >= 0xE0)
         for (size_t i = 0; i < size; i++) m->rom[i] = reverse(m->rom[i]);
     m->sf2 = size > 0x100000 ? 1 : 0;
+    uint32_t crc = zip_crc32(m->rom, size);
+    m->populous = crc == 0x083C956A || crc == 0x0A9ADE99;  /* MAME's software list */
+    static const uint8_t formatted[8] = {'H', 'U', 'B', 'M', 0x00, 0x88, 0x10, 0x80};  /* as the CD System Card formats it (MAME) */
+    memcpy(m->bram, formatted, sizeof formatted);
     map_rom(m);
     pce_reset(m);
     return 0;
@@ -86,7 +104,9 @@ void pce_reset(Pce *m) {
     psg_reset(&m->psg);
     m->timer_on = m->timer_irq = 0;
     m->irq_mask = 0;
+    m->bram_locked = 1;
     m->line = 0;
+    m->point = 0;
     m->line_end = m->clock + PCE_LINE_CLOCKS;
     m->cpu.bus = m;
     m->cpu.irq = m->cpu.pending = 0;
@@ -99,8 +119,14 @@ uint8_t huc6280_read(Huc6280 *c, uint32_t a) {
     Pce *m = c->bus;
     unsigned bank = a >> 13, off = a & 0x1FFF;
     uint8_t v = 0xFF;
-    if (bank < 0x80) {
+    if (bank >= 0x40 && bank < 0x44 && m->populous) {
+        v = m->cart_ram[(bank & 3) << 13 | off];
+    } else if (bank < 0x80) {
         v = m->bank[bank][off];
+    } else if (bank < 0x88) {
+        v = m->cd_ram[(bank & 7) << 13 | off];
+    } else if (bank == 0xF7) {
+        if (off < 0x800 && !m->bram_locked) v = m->bram[off];
     } else if (bank >= 0xF8 && bank <= 0xFB) {
         v = m->ram[off];
     } else if (io_page(a)) {
@@ -108,16 +134,27 @@ uint8_t huc6280_read(Huc6280 *c, uint32_t a) {
         if (off < 0x400) v = vdc_read(&m->video, off);
         else if (off < 0x800) v = vce_read(&m->video, off);
         else if (off < 0xC00) v = m->io_buffer;  /* the PSG (P3) */
-        else if (off < 0x1000) v = m->io_buffer = (uint8_t)((m->io_buffer & 0x80) | m->timer_count);
+        else if (off < 0x1000) {
+            /* In the last 5 cycles before 0 expires the counter has rolled
+             * under to $7F, before the reload lands (Mesen2; Battle Royale
+             * waits for it with a reload of 0). */
+            unsigned count = m->timer_on && !m->timer_count && m->timer_clock >= TIMER_CLOCKS - 5 * 3 ? 0x7F : m->timer_count;
+            v = m->io_buffer = (uint8_t)((m->io_buffer & 0x80) | count);
+        }
         else if (off < 0x1400) {
             unsigned nibble = 0;
             if (!m->pad_clr) nibble = m->pad_sel ? (m->pad >> 4) : (m->pad & 15);
-            v = m->io_buffer = (uint8_t)(0x80 | (m->japan ? 0x40 : 0) | 0x30 | (~nibble & 15));
+            /* bit 7 reads 0, as in MAME (its CD-ROM signal); Kore ga Pro Yakyuu stops on 1 */
+            v = m->io_buffer = (uint8_t)((m->japan ? 0x40 : 0) | 0x30 | (~nibble & 15));
         } else if (off < 0x1800) {
             if ((off & 3) == 2) v = m->io_buffer = (uint8_t)((m->io_buffer & 0xF8) | m->irq_mask);
             else if ((off & 3) == 3)
                 v = m->io_buffer = (uint8_t)((m->io_buffer & 0xF8) | (vdc_irq(&m->video) ? HUC_IRQ1 : 0) | (m->timer_irq ? HUC_TIMER : 0));
             else v = m->io_buffer;
+        } else if (off < 0x1C00) {  /* the CD-ROM interface: only the backup RAM's lock */
+            v = 0;
+            if ((off & 15) == 3) m->bram_locked = 1;
+            else if ((off & 15) == 7) v = m->bram_locked ? m->bram_status & 0x7F : m->bram_status | 0x80;
         }
     }
     tick(m, cycle(m));
@@ -127,15 +164,25 @@ uint8_t huc6280_read(Huc6280 *c, uint32_t a) {
 void huc6280_write(Huc6280 *c, uint32_t a, uint8_t v) {
     Pce *m = c->bus;
     unsigned bank = a >> 13, off = a & 0x1FFF;
-    if (bank < 0x80) {
+    if (bank >= 0x40 && bank < 0x44 && m->populous) {
+        m->cart_ram[(bank & 3) << 13 | off] = v;
+    } else if (bank < 0x80) {
         if (m->sf2 && off >= 0x1FF0 && off <= 0x1FF3) {
             m->sf2 = (int)(off & 3) + 1;
             map_rom(m);
         }
+    } else if (bank >= 0x80 && bank < 0x88) {
+        m->cd_ram[(bank & 7) << 13 | off] = v;
+    } else if (bank == 0xF7) {
+        if (off < 0x800 && !m->bram_locked) m->bram[off] = v;
     } else if (bank >= 0xF8 && bank <= 0xFB) {
         m->ram[off] = v;
     } else if (io_page(a)) {
         if (off < 0x800 && c->fast) tick(m, 3);
+        if (off >= 0x1800 && off < 0x1C00 && (off & 15) == 7) {
+            if (v & 0x80) m->bram_locked = 0;
+            m->bram_status = v;
+        }
         if (off < 0x400) vdc_write(&m->video, off, v);
         else if (off < 0x800) vce_write(&m->video, off, v);
         else {

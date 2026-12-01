@@ -50,12 +50,14 @@ int main(void) {
     CHECK(m.ram[0] == 2);
     /* the timer: every 2 x 1,024 fast cycles, 6,144 master clocks; two frames hold 116.9 */
     CHECK(m.ram[1] >= 110 && m.ram[1] <= 117);
-    /* the display starts 2 + 1 + 15 + 2 lines after vsync: picture row 6 */
-    const uint32_t *row = &m.video.frame[6 * PCE_MAX_WIDTH];
+    /* The display starts 2 + 1 + 15 + 2 = 20 lines after vsync and the picture at line 22
+     * (PCE_FIRST_LINE): rows 0-5 are the tile's rows 2-7, row 6 the next row of tiles. */
+    const uint32_t *row = &m.video.frame[0];
     CHECK(m.video.width == 256);
     CHECK(row[0] == 0x0000FF && row[7] == 0x0000FF);  /* the tile, colour 1 */
     CHECK(row[8] == 0xFF0000);                       /* BAT[1]: tile 0 is blank here: the backdrop */
-    CHECK(m.video.frame[5 * PCE_MAX_WIDTH] == 0);    /* above the display: the border, black */
+    CHECK(m.video.frame[5 * PCE_MAX_WIDTH] == 0x0000FF && m.video.frame[6 * PCE_MAX_WIDTH] == 0xFF0000);
+    CHECK(m.video.frame[241 * PCE_MAX_WIDTH] == 0);  /* line 0, in vsync: the border, black */
     if (!failures) puts("pce machine: all checks passed");
     pce_free(&m);
     return failures != 0;

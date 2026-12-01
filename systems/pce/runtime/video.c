@@ -169,7 +169,7 @@ void video_line(PceVideo *v, int line) {
         int w = ((v->reg[HDR] & 0x7F) + 1) * 8;
         v->width = w > PCE_MAX_WIDTH ? PCE_MAX_WIDTH : w;
     }
-    int row = line - PCE_FIRST_LINE;
+    int row = (line - PCE_FIRST_LINE + PCE_LINES) % PCE_LINES;
     if (row >= 0 && row < PCE_HEIGHT) {
         uint32_t *out = &v->frame[row * PCE_MAX_WIDTH];
         if (line >= v->start && line < v->end) {
@@ -180,17 +180,24 @@ void video_line(PceVideo *v, int line) {
             for (int x = 0; x < v->width; x++) out[x] = v->rgb[256];  /* the border: sprite colour 0 */
         }
     }
-    if (line >= v->start && line < v->end) v->raster++, v->bg_y++;
-    int next = line + 1;
-    if (next == v->start) v->raster = 64, v->bg_y = v->reg[BYR];
-    if (next >= v->start && next < v->end && (v->raster & 0x3FF) == (v->reg[RCR] & 0x3FF) && (v->reg[CR] & 4))
-        v->status |= ST_RR;
-    if (next == v->end || (v->end >= PCE_LINES && next == PCE_LINES - 1)) {
-        if (v->reg[CR] & 8) v->status |= ST_VD;
-        if (v->satb_pending || (v->reg[DCR] & 0x10)) {
-            for (int i = 0; i < 256; i++) v->sat[i] = v->vram[(v->reg[DVSSR] + i) & 0x7FFF];
-            v->satb_pending = 0;
-            if (v->reg[DCR] & 1) v->status |= ST_DS;
-        }
+    /* The raster counter counts every line, from 64 at the display's first
+     * (MAME's huc6270): a compare value past the display still fires. */
+    v->raster++;
+    if (v->satb_countdown && !--v->satb_countdown) v->status |= ST_DS;
+    if (line >= v->start && line < v->end) v->bg_y++;
+    if (line + 1 == v->start) v->raster = 64, v->bg_y = v->reg[BYR];
+}
+
+void video_vblank_point(PceVideo *v, int line) {
+    if (line != v->end && !(v->end >= PCE_LINES && line == PCE_LINES - 1)) return;
+    if (v->reg[CR] & 8) v->status |= ST_VD;
+    if (v->satb_pending || (v->reg[DCR] & 0x10)) {
+        for (int i = 0; i < 256; i++) v->sat[i] = v->vram[(v->reg[DVSSR] + i) & 0x7FFF];
+        v->satb_pending = 0;
+        if (v->reg[DCR] & 1) v->satb_countdown = 4;
     }
+}
+
+void video_raster_point(PceVideo *v) {
+    if ((v->raster & 0x3FF) == (v->reg[RCR] & 0x3FF) && (v->reg[CR] & 4)) v->status |= ST_RR;
 }

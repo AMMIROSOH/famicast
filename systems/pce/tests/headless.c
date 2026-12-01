@@ -2,7 +2,8 @@
  * FRAMES frames and writes the last picture. A PRESS is FRAME:PADS, the pad
  * bits (pce.h, hex) held from that frame on, e.g. 300:8 holds Run from
  * frame 300 (0 releases). PCE_EVERY=N: also OUT-<frame>.ppm every N frames.
- * PCE_WAV=PATH: the sound, as a WAV (stereo, PSG_RATE). */
+ * PCE_WAV=PATH: the sound, as a WAV (stereo, PSG_RATE). PCE_REGION=japan:
+ * a PC Engine's region bit (default: a TurboGrafx-16's, pce.h). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +34,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     free(data);
+    const char *region = getenv("PCE_REGION");
+    m.japan = region && !strcmp(region, "japan");
     long frames = strtol(argv[2], NULL, 10);
     const char *every_s = getenv("PCE_EVERY");
     long every = every_s ? strtol(every_s, NULL, 10) : 0;
