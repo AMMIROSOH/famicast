@@ -50,7 +50,7 @@ function(gb_recompile name rom)
             COMMAND gb_headless "${rom}" --play --frames ${AUTO_HINTS_FRAMES} --misses ${trace}
             DEPENDS "${rom}"  # not gb_headless: runtime changes do not re-trace every game
             WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-            COMMENT "Tracing ${name} in the interpreter (${AUTO_HINTS_FRAMES} frames)")
+            COMMENT "Tracing ${name} in the interpreter (${AUTO_HINTS_FRAMES} frames)" VERBATIM)
         list(APPEND args --misses ${trace})
     endif()
     set(played ${CMAKE_BINARY_DIR}/${name}.misses)
@@ -66,7 +66,7 @@ function(gb_recompile name rom)
         COMMAND gbrecomp "${rom}" -o ${out} ${args}
         DEPENDS "${rom}" ${hints} ${trace} ${played} gbrecomp
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-        COMMENT "Recompiling ${name}")
+        COMMENT "Recompiling ${name}" VERBATIM)
     add_library(${name}_code STATIC ${out})
     target_link_libraries(${name}_code PUBLIC gbcore)
     add_executable(${name}_headless ${CMAKE_SOURCE_DIR}/systems/gb/tests/gb_headless.c)

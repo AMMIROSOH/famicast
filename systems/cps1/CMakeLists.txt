@@ -52,7 +52,7 @@ function(cps1_recompile name zip)
             COMMAND cps1_headless "${zip}" --frames ${AUTO_HINTS_FRAMES} --play --misses ${trace}
             DEPENDS "${zip}"  # not cps1_headless: runtime changes do not re-trace every game
             WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-            COMMENT "Tracing ${name} in the interpreter (${AUTO_HINTS_FRAMES} frames)")
+            COMMENT "Tracing ${name} in the interpreter (${AUTO_HINTS_FRAMES} frames)" VERBATIM)
         list(APPEND args --misses ${trace})
     endif()
     set(played ${CMAKE_BINARY_DIR}/${name}.misses)
@@ -65,7 +65,7 @@ function(cps1_recompile name zip)
         COMMAND cps1recomp "${zip}" -o ${out} ${args}
         DEPENDS "${zip}" ${trace} ${played} cps1recomp
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-        COMMENT "Recompiling ${name}")
+        COMMENT "Recompiling ${name}" VERBATIM)
     add_library(${name}_code STATIC ${out})
     target_link_libraries(${name}_code PUBLIC cps1core)
     add_executable(${name}_headless ${CMAKE_SOURCE_DIR}/systems/cps1/tests/cps1_headless.c)
