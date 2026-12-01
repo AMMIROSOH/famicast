@@ -106,5 +106,25 @@ int main(void) {
     }
     a78_frame(&m);
     CHECK(cpu_read(&m.cpu, 0x0040) == 1);
+    /* The two POKEYs decode independently and only wired IRQs reach SALLY. */
+    A78PokeyConfig pokey = {{0x0450, 0x0440}, 2};
+    CHECK(a78_init_with_pokey(&m, rom, sizeof rom, A78_LINEAR, NULL, 0, 0, pokey) == 0);
+    cpu_write(&m.cpu, 0x045f, 3);
+    cpu_write(&m.cpu, 0x045e, 1);
+    cpu_write(&m.cpu, 0x0459, 0);
+    a78_frame(&m);
+    CHECK((cpu_read(&m.cpu, 0x045e) & 1) == 0);
+    CHECK(cpu_read(&m.cpu, 0x044e) == 0xff);
+    CHECK(!m.cpu.irq);
+
+    cpu_write(&m.cpu, 0x044f, 3);
+    cpu_write(&m.cpu, 0x044e, 1);
+    cpu_write(&m.cpu, 0x0449, 0);
+    cpu_write(&m.cpu, 0x0441, 0x1f);
+    a78_frame(&m);
+    CHECK(m.cpu.irq);
+    CHECK(m.tia.sample_count > 0 && m.tia.samples[0] > 0);
+    cpu_write(&m.cpu, 0x044e, 0);
+    CHECK(!m.cpu.irq);
     return 0;
 }

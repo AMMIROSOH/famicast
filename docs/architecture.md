@@ -168,7 +168,8 @@ that are its own. The frontend does the rest.
   Now: the FM operator of the Yamaha OPN / OPM chips (`fm.c`), under the
   Genesis' YM2612 and the CPS-1's YM2151; the OPN's six FM channels, LFO
   and timers (`opn.c`), shared by the YM2612 and the Neo Geo's YM2610; the
-  Q-Sound chip (`qsound.c`), shared by CPS-1 and CPS-2.
+  Q-Sound chip (`qsound.c`), shared by CPS-1 and CPS-2; and Atari POKEY
+  (`pokey.c`), used by the Atari 7800 and available for Atari 5200 support.
 - **Shared chips that are not sound** (`core/devices/`), by the same rule:
   the 93C46 serial EEPROM (`eeprom93c46.c`; the CPS-1's Q-Sound board and
   Pang! 3, and CPS-2).

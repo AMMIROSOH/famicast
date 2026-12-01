@@ -5,6 +5,12 @@
 #include "riot.h"
 #include "tia.h"
 #include "maria.h"
+#include "pokey.h"
+
+typedef struct {
+    uint16_t base[2]; /* Primary chip, then the optional $0440 chip. */
+    uint8_t irq_mask;
+} A78PokeyConfig;
 
 typedef struct {
     Cpu cpu;
@@ -12,6 +18,9 @@ typedef struct {
     A26Riot riot;
     A26Tia tia;
     A78Maria maria;
+    A78PokeyConfig pokey_config;
+    Pokey pokey[2];
+    unsigned pokey_phase;
     const uint8_t *bios;
     size_t bios_size;
     uint8_t ram[4096];
@@ -22,5 +31,7 @@ typedef struct {
 
 int a78_init(A78Machine *m, const uint8_t *rom, size_t size, A78CartType type,
              const uint8_t *bios, size_t bios_size, int pal);
+int a78_init_with_pokey(A78Machine *m, const uint8_t *rom, size_t size, A78CartType type,
+                        const uint8_t *bios, size_t bios_size, int pal, A78PokeyConfig pokey);
 void a78_frame(A78Machine *m);
 #endif
