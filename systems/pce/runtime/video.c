@@ -63,7 +63,7 @@ void vdc_write(PceVideo *v, unsigned port, uint8_t value) {
     if (port == 1) return;
     uint16_t *r = &v->reg[v->ar];
     *r = port == 2 ? (uint16_t)((*r & 0xFF00) | value) : (uint16_t)((*r & 0x00FF) | value << 8);
-    if (v->ar == BYR) v->bg_y = (uint16_t)(*r + 1);  /* the next line shows BYR + 1 */
+    if (v->ar == BYR) v->bg_y = *r;
     if (port != 3) return;
     switch (v->ar) {
     case VWR:
@@ -169,6 +169,15 @@ void video_line(PceVideo *v, int line) {
         int w = ((v->reg[HDR] & 0x7F) + 1) * 8;
         v->width = w > PCE_MAX_WIDTH ? PCE_MAX_WIDTH : w;
     }
+    /* The HuC6270 latches 64 one line before the display starts. */
+    v->raster++;
+    if (v->satb_countdown && !--v->satb_countdown) v->status |= ST_DS;
+    if (line >= v->start && line < v->end) v->bg_y++;
+    if (line + 2 == v->start) v->raster = 64;
+    if (line + 1 == v->start) v->bg_y = v->reg[BYR];
+}
+
+void video_display_point(PceVideo *v, int line) {
     int row = (line - PCE_FIRST_LINE + PCE_LINES) % PCE_LINES;
     if (row >= 0 && row < PCE_HEIGHT) {
         uint32_t *out = &v->frame[row * PCE_MAX_WIDTH];
@@ -180,15 +189,6 @@ void video_line(PceVideo *v, int line) {
             for (int x = 0; x < v->width; x++) out[x] = v->rgb[256];  /* the border: sprite colour 0 */
         }
     }
-    /* The raster counter counts every line, from 64 at the display's first
-     * (MAME's huc6270): a compare value past the display still fires. */
-    v->raster++;
-    if (v->satb_countdown && !--v->satb_countdown) v->status |= ST_DS;
-    if (line >= v->start && line < v->end) v->bg_y++;
-    if (line + 1 == v->start) v->raster = 64, v->bg_y = v->reg[BYR];
-}
-
-void video_vblank_point(PceVideo *v, int line) {
     if (line != v->end && !(v->end >= PCE_LINES && line == PCE_LINES - 1)) return;
     if (v->reg[CR] & 8) v->status |= ST_VD;
     if (v->satb_pending || (v->reg[DCR] & 0x10)) {

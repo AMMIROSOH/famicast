@@ -29,18 +29,24 @@ def compare(ours, mame):
     h, w = o.shape[:2]
     best = (1e9, 0, 0, 0)
     for k in (2, 3, 4):
-        if w * k > m.shape[1]:
+        # MAME's snapshot can clip an edge. Require 95% horizontal overlap.
+        margin = w // 20 * k
+        if (w - w // 20) * k > m.shape[1]:
             continue
-        for x in range(0, m.shape[1] - w * k + 1, 2):
-            mm = m[:, x:x + w * k:k]
+        for x in range(-margin, m.shape[1] - w * k + margin + 1, 2):
+            left = max(0, (-x + k - 1) // k)
+            mm = m[:, x + left * k:x + w * k:k]
+            visible = o[:, left:left + mm.shape[1]]
             for dy in range(-12, 13):
-                a = o[max(0, dy):h + min(0, dy):4, ::4]
+                a = visible[max(0, dy):h + min(0, dy):4, ::4]
                 b = mm[max(0, -dy):h + min(0, -dy):4, ::4]
                 d = np.abs(a - b).mean()
                 if d < best[0]:
                     best = (d, k, x, dy)
     _, k, x, dy = best
-    mm = m[:, x:x + w * k:k]
+    left = max(0, (-x + k - 1) // k)
+    mm = m[:, x + left * k:x + w * k:k]
+    o = o[:, left:left + mm.shape[1]]
     a, b = o[max(0, dy):h + min(0, dy)], mm[max(0, -dy):h + min(0, -dy)]
     diff = np.abs(a - b)
     return float((diff.max(2) <= TOLERANCE).mean()), float(diff.mean()), k, x, dy
@@ -87,6 +93,7 @@ def main():
     with ThreadPoolExecutor(6) as ex:
         m_paths = list(ex.map(mame, range(len(games))))
     rows = []
+    matches = []
     for i, g in enumerate(games):
         if not o_paths[i] or not m_paths[i]:
             rows.append([i, os.path.basename(g), "", "", "", "", "", "no picture"])
@@ -94,10 +101,10 @@ def main():
         o = np.asarray(Image.open(o_paths[i]).convert("RGB"))
         m = np.asarray(Image.open(m_paths[i]).convert("RGB"))
         match, diff, k, x, dy = compare(o, m)
+        matches.append(match)
         rows.append([i, os.path.basename(g), "%.3f" % match, "%.1f" % diff, k, x, dy, "" if o.std() else "blank"])
     with open(os.path.join(a.out, "boot.csv"), "w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerows([["i", "game", "match", "diff", "k", "x", "dy", "note"]] + rows)
-    matches = [float(r[2]) for r in rows if r[2]]
     for t in (1.0, 0.95, 0.5):
         print("match >= %.2f: %d of %d" % (t, sum(v >= t for v in matches), len(rows)))
 

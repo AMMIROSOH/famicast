@@ -30,6 +30,13 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(match, 1.0)
         self.assertLess(diff, 3)
 
+    def test_display_wider_than_snapshot(self):
+        ours = np.tile(self.picture(), (1, 2, 1))[:, :368]
+        mame = np.zeros((242, 1088, 3), np.uint8)
+        mame[:, 32:] = np.repeat(ours[:, :352], 3, axis=1)
+        match, _, k, x, dy = compare(ours, mame)
+        self.assertEqual((match, k, x, dy), (1.0, 3, 32, 0))
+
     def test_other_picture(self):
         mame = np.zeros((242, 1088, 3), np.uint8)
         match, _, _, _, _ = compare(self.picture(), mame)

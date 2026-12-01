@@ -1,6 +1,6 @@
 /* The PC Engine's video: the HuC6270 VDC (VRAM, background, sprites, DMA,
  * its interrupts) and the HuC6260 VCE (the 512 colours). Drawn a line at a
- * time, at the end of each line, with the registers as they are then. */
+ * time, at the display point, with the registers as they are then. */
 #ifndef PCE_VIDEO_H
 #define PCE_VIDEO_H
 
@@ -25,7 +25,7 @@ typedef struct {
     uint8_t satb_pending;     /* DVSSR written: copy the SAT at the next vblank */
     uint8_t satb_countdown;   /* lines until the SAT DMA's interrupt (MAME: 4 after the copy) */
     uint16_t bg_y;            /* the background line drawn next */
-    uint16_t raster;          /* raster counter: 64 on the first displayed line */
+    uint16_t raster;          /* 64 on the line before display starts */
     int start, end;           /* displayed lines this frame */
 
     uint16_t pal[512];        /* VCE: 9-bit GRB; 0-255 background, 256-511 sprites */
@@ -44,12 +44,12 @@ uint8_t vce_read(PceVideo *v, unsigned port);              /* port 0-7 */
 void vce_write(PceVideo *v, unsigned port, uint8_t value);
 /* Three points in each line (0 = the first line of vsync), as MAME's
  * huc6270 places them: the vblank interrupt and SAT DMA early in the first
- * line after the display (VBLANK_AT), the raster compare at hsync
- * (RASTER_AT), and the line's end, where it is drawn and the counters step.
+ * line after the display (DISPLAY_AT), the raster compare at hsync
+ * (RASTER_AT), and the line's end, where the counters step.
  * Apart, so a handler that reads the status for one does not clear the
  * other. */
-enum { VBLANK_AT = 200, RASTER_AT = 1128 };
-void video_vblank_point(PceVideo *v, int line);
+enum { DISPLAY_AT = 200, RASTER_AT = 1128 };
+void video_display_point(PceVideo *v, int line);
 void video_raster_point(PceVideo *v);
 void video_line(PceVideo *v, int line);
 /* The VDC's interrupt line (IRQ1). */

@@ -34,8 +34,8 @@ static void tick(Pce *m, unsigned clocks) {
     }
     for (;;) {
         uint64_t start = m->line_end - PCE_LINE_CLOCKS;
-        if (m->point == 0 && m->clock >= start + VBLANK_AT) {
-            video_vblank_point(&m->video, m->line);
+        if (m->point == 0 && m->clock >= start + DISPLAY_AT) {
+            video_display_point(&m->video, m->line);
             m->point = 1;
         } else if (m->point == 1 && m->clock >= start + RASTER_AT) {
             video_raster_point(&m->video);
@@ -198,8 +198,13 @@ void huc6280_write(Huc6280 *c, uint32_t a, uint8_t v) {
             } else if (off >= 0x1000 && off < 0x1400) {
                 m->pad_sel = v & 1, m->pad_clr = v >> 1 & 1;
             } else if (off >= 0x1400 && off < 0x1800) {
-                if ((off & 3) == 2) m->irq_mask = v & 7;
-                else if ((off & 3) == 3) m->timer_irq = 0;
+                if ((off & 3) == 2) {
+                    /* The CPU samples IRQs before the mask write takes effect. */
+                    tick(m, cycle(m));
+                    m->irq_mask = v & 7;
+                    return;
+                }
+                if ((off & 3) == 3) m->timer_irq = 0;
             }
         }
     }
