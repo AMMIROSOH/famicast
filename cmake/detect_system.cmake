@@ -126,6 +126,17 @@ function(detect_system file out)
     file(READ "${file}" head LIMIT 512 HEX)  # two hex digits a byte
     get_filename_component(ext "${file}" LAST_EXT)
     string(TOLOWER "${ext}" ext)
+    # A78 signature or an explicit cartridge extension. Raw 5200 images
+    # share their sizes with other systems, so require a system extension.
+    if((size GREATER_EQUAL 128 AND head MATCHES "^..415441524937383030") OR ext STREQUAL ".a78")
+        set(${out} atari7800 PARENT_SCOPE)
+        return()
+    elseif(ext STREQUAL ".a52" OR ext STREQUAL ".5200" OR
+           (ext STREQUAL ".car" AND size GREATER_EQUAL 4112 AND
+            head MATCHES "^43415254000000(04|06|07|10|13|14|47|48|49|4a|9f)"))
+        set(${out} atari5200 PARENT_SCOPE)
+        return()
+    endif()
     set(nes 0)
     set(gb 0)
     set(md 0)

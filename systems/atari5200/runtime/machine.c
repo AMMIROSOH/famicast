@@ -92,22 +92,45 @@ int a52_init(A52Machine *m, const uint8_t *rom, size_t size,
     return 0;
 }
 
-static void step(A52Machine *m) {
-    if (m->cpu.jammed) {
+int a52_block_ready(A52Machine *m, uint16_t pc) {
+    if (pc < 0x4000 || pc >= 0xc000) return 0;
+    /* ANTIC can change a bank during DMA. A constant fetch can occur as
+     * late as JSR's sixth CPU cycle. Let the interpreter cross the DMA
+     * boundary or a bus stall when instruction bytes are banked. */
+    return !a52_code_banked(&m->cart, pc) ||
+           a52_bank_fetch_ready(m);
+}
+
+static unsigned step(A52Machine *m) {
+    Cpu *cpu = &m->cpu;
+    if (cpu->jammed) {
         if (m->dma) --m->dma;
         tick(m);
-    } else if (m->recomp.code || m->recomp.trace) {
-        cpu_step_dispatch(&m->cpu, atari_dispatch, &m->recomp);
-    } else cpu_step(&m->cpu);
+        return 1;
+    }
+    if ((m->recomp.program || m->recomp.trace) && !cpu->poll_prev &&
+        a52_block_ready(m, cpu->pc)) {
+        unsigned bank = a52_code_bank(&m->cart, cpu->pc);
+        if (m->recomp.trace) cpu6502_trace_mark(m->recomp.trace, bank, cpu->pc);
+        Cpu6502Block fn = m->recomp.program ? m->recomp.program->lookup(bank, cpu->pc) : NULL;
+        if (fn) {
+            unsigned count = fn(cpu);
+            m->recomp.instructions += count;
+            ++m->recomp.blocks;
+            return count;
+        }
+    }
+    cpu_step(cpu);
+    return 1;
 }
 
 int a52_diff_frame(A52Machine *m, A52Machine *reference) {
     unsigned frame = m->frames;
     while (m->frames == frame) {
         unsigned pc = m->cpu.pc;
-        step(m);
+        unsigned count = step(m);
         if (!reference) continue;
-        step(reference);
+        while (count--) step(reference);
         if (memcmp(&m->cpu, &reference->cpu, offsetof(Cpu, bus)) ||
             memcmp((const unsigned char *)&m->cpu + offsetof(Cpu, open_bus),
                    (const unsigned char *)&reference->cpu + offsetof(Cpu, open_bus),

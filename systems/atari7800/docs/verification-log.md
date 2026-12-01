@@ -13,19 +13,22 @@ SKCTL two-tone mode, paddle inputs, the keyboard and serial I/O remain pending. 
 ## P4 6502 recompiler
 
 ```sh
-cmake -S . -B build-a78 -DSYSTEMS=atari7800 -DFRONTEND=OFF
-cmake --build build-a78 --target atari7800_headless
-build-a78/atari7800_headless ROM --bios BIOS --frames 240 --trace build-a78/atari7800.trace
-cmake -S . -B build-a78
-cmake --build build-a78 --target atari7800_headless
-build-a78/atari7800_headless ROM --bios BIOS --frames 240 --diff
+cmake -S . -B build-a78 -DSYSTEMS=atari7800 -DFRONTEND=OFF -DROMS=/path/game.a78
+cmake --build build-a78 --target game_headless
+build-a78/game_headless --embedded --bios BIOS --frames 240 --diff
 ```
 
-Omit `--bios` for direct cartridge boot. The headless recompiler covers native
-7800 mode. The shared trace format and lockstep checks are described in the
-[Atari 5200 verification log](../../atari5200/docs/verification-log.md).
-The CTest fixture exercises a changing opcode in RAM and decimal ADC.
+Omit `--bios` for direct cartridge boot. With `EMBED_ROM=OFF`, pass the
+matching ROM path in place of `--embedded`. `AUTO_HINTS` traces direct
+cartridge boot. To trace a real BIOS session, use `atari7800_headless ROM
+--bios BIOS --frames 240 --trace ROM.trace` before configuring.
 
-Food Fight and Ninja Golf each ran for 240 frames under `--diff` and matched
-their interpreter captures byte for byte. The MAME comparisons remained
-164/240 and 154/240 frames, respectively.
+The headless recompiler covers native 7800 mode. Blocks in the SuperGame
+window stop when their bank changes, and cartridge dispatch takes the
+BIOS overlay into account. The randomized CTest cartridge verifies the
+two bank writes and POKEY timer IRQs. The shared trace format and lockstep
+checks are described in the
+[Atari 5200 verification log](../../atari5200/docs/verification-log.md).
+
+Food Fight and Ninja Golf each passed lockstep for 2,400 frames with the
+real BIOS.

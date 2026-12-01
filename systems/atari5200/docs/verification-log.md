@@ -55,35 +55,45 @@ and keypad behavior are pending.
 
 ## P4 6502 recompiler
 
-Record a profile with the headless interpreter and rebuild with that profile.
-The same game and BIOS inputs are passed to the recompiled executable.
+Pass cartridges through the shared `ROMS` setting. Raw cartridges need an
+`.a52` or `.5200` extension. Atari 5200 CART files can keep `.car`.
 
 ```sh
-cmake -S . -B build-a52 -DSYSTEMS=atari5200 -DFRONTEND=OFF
-cmake --build build-a52 --target atari5200_headless
-build-a52/atari5200_headless BIOS ROM 240 --trace build-a52/atari5200.trace
-cmake -S . -B build-a52
-cmake --build build-a52 --target atari5200_headless
-build-a52/atari5200_headless BIOS ROM 240 --diff
+cmake -S . -B build-a52 -DSYSTEMS=atari5200 -DFRONTEND=OFF -DROMS=/path/game.a52
+cmake --build build-a52 --target game_headless
+build-a52/game_headless --embedded BIOS 240 --diff
 ```
 
-The generated C selects a translated instruction using its PC and the opcode
-fetched through the live machine bus. Operands and dummy accesses still go
-through that bus. Interrupt entry and instructions absent from the profile
-use the interpreter. This also handles a PC whose opcode changes after a bank
-switch or a write to RAM.
+With `EMBED_ROM=OFF`, run `game_headless BIOS ROM 240 --diff`. The real
+BIOS is supplied at runtime. `AUTO_HINTS` traces a direct cartridge boot
+through the cartridge's entry vector, using a synthetic bootstrap. To
+collect entries from the real BIOS or from a longer run, record a trace
+alongside the ROM before configuring. Trace files are tied to the cartridge
+hash.
 
-`--diff` compares CPU state after each instruction and machine state at frame
-boundaries. It reports the executed recompiled-instruction count and fails if
-the run did not execute any generated code. The CTest fixture traces and
-recompiles a synthetic program that changes an opcode in RAM and uses decimal
-ADC. It includes a synthetic BIOS boot.
+```sh
+cmake --build build-a52 --target atari5200_headless
+build-a52/atari5200_headless BIOS /path/game.a52 240 --trace /path/game.a52.trace
+```
 
-The P4 synthetic comparison matched MAME on all 15 steady-state frames while
-running generated code. Pac-Man, Centipede, Galaxian and Bounty Bob Strikes
-Back! each ran for 1,200 frames under `--diff` and reproduced their existing
-Retrocast frame captures byte for byte. The retail MAME results above still
-apply.
+The shared 6502 emitter builds blocks with constant cartridge bytes. Each
+fetch preserves the machine bus cycle. The dispatcher checks the cartridge
+hash at load and the current mapped bank at block entry. Blocks stop for
+interrupts, frame boundaries and mapper changes. The interpreter handles
+firmware, RAM code, unmapped entries and banked fetches that could overlap
+ANTIC DMA.
+
+`--diff` runs the interpreter for the same number of instructions as each
+compiled block, checks CPU state after the block, and compares the machine
+state at frame boundaries. The test cartridge executes randomized 6502
+instructions, switches banks through both reads and writes, and checks
+that POKEY timer IRQs arrive. The MAME comparison script also accepts
+`--diff` for a build of its synthetic cartridge.
+
+The synthetic recompile matched MAME on all 15 steady-state frames. Pac-Man
+passed lockstep for 3,000 frames. Centipede, Galaxian and Bounty Bob Strikes
+Back! passed for 1,200 frames each. The retail MAME comparisons above
+still apply.
 
 ## References
 

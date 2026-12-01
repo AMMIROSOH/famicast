@@ -37,53 +37,7 @@ function(cpu6502_library name prefix)
 endfunction()
 cpu6502_library(cpu6502 "")
 
-add_executable(atari6502recomp EXCLUDE_FROM_ALL atari_recomp_gen.c)
-target_link_libraries(atari6502recomp PRIVATE cpu6502_templates)
-
-function(atari6502_link_trace target trace)
-    set(output "${CMAKE_CURRENT_BINARY_DIR}/${target}_recompiled.c")
-    add_custom_command(OUTPUT "${output}"
-        COMMAND atari6502recomp "${trace}" "${output}"
-        DEPENDS atari6502recomp "${trace}"
-        VERBATIM)
-    target_sources(${target} PRIVATE "${output}")
-    target_compile_definitions(${target} PRIVATE ATARI_RECOMPILED=1)
-endfunction()
-
-# An optional developer profile lives beside the headless executable.
-function(atari6502_link_headless_profile system)
-    set(trace "${CMAKE_BINARY_DIR}/${system}.trace")
-    if(EXISTS "${trace}")
-        atari6502_link_trace(${system}_headless "${trace}")
-    endif()
-endfunction()
-
-if(TESTS)
-    add_executable(atari6502_fixture EXCLUDE_FROM_ALL atari_recomp_fixture.c)
-endif()
-
-function(atari6502_diff_test system)
-    set(rom "${CMAKE_CURRENT_BINARY_DIR}/${system}_fixture.rom")
-    set(images "${rom}")
-    if(system STREQUAL "atari5200")
-        set(bios "${CMAKE_CURRENT_BINARY_DIR}/${system}_fixture.bios")
-        list(APPEND images "${bios}")
-        set(args "${bios}" "${rom}" 2)
-    else()
-        set(args "${rom}" --frames 2)
-    endif()
-    set(trace "${CMAKE_CURRENT_BINARY_DIR}/${system}_fixture.trace")
-    add_custom_command(OUTPUT "${trace}"
-        BYPRODUCTS ${images}
-        COMMAND atari6502_fixture ${system} ${images}
-        COMMAND ${system}_headless ${args} --trace "${trace}"
-        DEPENDS atari6502_fixture ${system}_headless
-        VERBATIM)
-    add_executable(${system}_diff tests/headless.c)
-    target_link_libraries(${system}_diff PRIVATE ${system}_core)
-    if(system STREQUAL "atari7800")
-        target_link_libraries(${system}_diff PRIVATE atari7800_compat)
-    endif()
-    atari6502_link_trace(${system}_diff "${trace}")
-    add_test(NAME ${system}_recompiler COMMAND ${system}_diff ${args} --diff)
-endfunction()
+add_library(cpu6502_profile STATIC EXCLUDE_FROM_ALL cpu6502_profile.c)
+target_include_directories(cpu6502_profile PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(cpu6502_recomp STATIC EXCLUDE_FROM_ALL cpu6502_recomp.c)
+target_link_libraries(cpu6502_recomp PUBLIC cpu6502_templates cpu6502_profile)

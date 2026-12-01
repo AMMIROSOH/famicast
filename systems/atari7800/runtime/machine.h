@@ -1,7 +1,7 @@
 #ifndef ATARI7800_MACHINE_H
 #define ATARI7800_MACHINE_H
 #include "cart.h"
-#include "atari_recomp.h"
+#include "cpu6502_recomp.h"
 #include "riot.h"
 #include "tia.h"
 #include "maria.h"
@@ -27,13 +27,19 @@ typedef struct {
     unsigned clock, line, frames, ri_phase;
     int pal;
     uint8_t control, locked, wsync;
-    AtariRecomp recomp;
+    Cpu6502RecompRun recomp;
 } A78Machine;
 
 int a78_init(A78Machine *m, const uint8_t *rom, size_t size, A78CartType type,
              const uint8_t *bios, size_t bios_size, int pal);
 int a78_init_with_pokey(A78Machine *m, const uint8_t *rom, size_t size, A78CartType type,
                         const uint8_t *bios, size_t bios_size, int pal, A78PokeyConfig pokey);
+static inline int a78_cart_visible(const A78Machine *m, uint16_t pc) {
+    return !m->bios_size || (m->control & 4) ||
+           (unsigned)pc + 3 < 0x10000 - m->bios_size;
+}
+
+int a78_block_ready(A78Machine *m, uint16_t pc);
 void a78_frame(A78Machine *m);
 int a78_diff_frame(A78Machine *m, A78Machine *reference);
 #endif

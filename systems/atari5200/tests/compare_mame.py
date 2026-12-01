@@ -1,4 +1,4 @@
-"""Compare steady-state pixels from a synthetic 5200 BIOS in Retrocast and MAME."""
+"""Compare steady-state pixels from a synthetic 5200 cartridge in Retrocast and MAME."""
 import argparse
 from pathlib import Path
 import struct
@@ -7,7 +7,7 @@ import tempfile
 from zipfile import ZipFile
 
 
-def make_firmware():
+def make_images():
     code = bytearray()
 
     def store(addr, value):
@@ -22,12 +22,15 @@ def make_firmware():
                         (0xD400, 0x22), (0xC000, 0x50), (0xC008, 0),
                         (0xC00D, 0x80), (0xC012, 0x6A), (0xC01B, 1)):
         store(addr, value)
-    loop = 0xF800 + len(code)
+    loop = 0x8000 + len(code)
     code.extend((0x4C, loop & 255, loop >> 8))
     bios = bytearray(2048)
-    bios[:len(code)] = code
+    bios[:3] = bytes((0x4C, 0, 0x80))
     bios[0x7FC:0x7FE] = bytes((0, 0xF8))
-    return bios
+    rom = bytearray(32768)
+    rom[0x4000:0x4000 + len(code)] = code
+    rom[-2:] = bytes((0, 0x80))
+    return bios, rom
 
 
 CAPTURE = """
@@ -68,12 +71,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mame", type=Path)
     parser.add_argument("retrocast", type=Path, help="path to atari5200_headless")
+    parser.add_argument("--diff", action="store_true", help="also check a recompile in lockstep")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        bios = make_firmware()
+        bios, rom = make_images()
         (root / "synthetic.bin").write_bytes(bios)
-        (root / "synthetic.a52").write_bytes(bytes(32768))
+        (root / "synthetic.a52").write_bytes(rom)
         (root / "capture.lua").write_text(CAPTURE, encoding="utf-8")
         with ZipFile(root / "a5200.zip", "w") as archive:
             archive.writestr("co19156.u8", bios)
@@ -84,7 +88,7 @@ def main():
             cwd=root, check=True, timeout=30,
         )
         subprocess.run(
-            [args.retrocast.resolve(), "synthetic.bin", "synthetic.a52", "16", "retrocast.raw"],
+            [args.retrocast.resolve(), "synthetic.bin", "synthetic.a52", "16", "retrocast.raw", *(["--diff"] if args.diff else [])],
             cwd=root, check=True, timeout=30,
         )
         compare((root / "retrocast.raw").read_bytes(), (root / "reference.raw").read_bytes())

@@ -100,3 +100,35 @@ uint8_t a52_cart_read(A52Cart *cart, uint16_t address) {
     if (address < 0x8000) return 0xff;
     return cart->rom[address & (cart->size - 1)];
 }
+
+int a52_code_banked(const A52Cart *cart, uint16_t address) {
+    return (cart->type >= SUPER_64 && cart->type <= SUPER_512) ||
+           (cart->size == 40960 && address < 0x6000);
+}
+
+unsigned a52_code_bank(const A52Cart *cart, uint16_t address) {
+    if (!a52_code_banked(cart, address)) return 0;
+    return cart->bank[cart->size == 40960 ? (address >> 12) & 1 : 0];
+}
+
+unsigned a52_code_banks(const A52Cart *cart) {
+    if (cart->size == 40960) return 4;
+    return a52_code_banked(cart, 0x4000) ? (unsigned)(cart->size / 32768) : 1;
+}
+
+int a52_code_byte(const A52Cart *cart, unsigned bank, uint16_t address) {
+    if (address < 0x4000 || address >= 0xc000) return -1;
+    if (cart->size == 40960) {
+        if (address >= 0x6000 && address < 0x8000) return -1;
+        if (address < 0x6000 && (address & 0xfff) >= 0xff6 && (address & 0xfff) <= 0xff9)
+            return -1;
+    } else if (a52_code_banked(cart, address)) {
+        if (address >= 0xbfc0) return -1;
+    } else if ((cart->size < 32768 && cart->type != TWO_CHIP_16) && address < 0x8000) {
+        return -1;
+    }
+    if (bank >= a52_code_banks(cart) || (bank && !a52_code_banked(cart, address))) return -1;
+    A52Cart mapped = *cart;
+    mapped.bank[0] = mapped.bank[1] = (uint8_t)bank;
+    return a52_cart_read(&mapped, address);
+}

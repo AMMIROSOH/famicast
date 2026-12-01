@@ -33,7 +33,7 @@ void cpu_reset(Cpu *c) {
     c->pc = lo | rd(c, 0xFFFD) << 8;
 }
 
-void cpu_step_dispatch(Cpu *c, Cpu6502Dispatch dispatch, void *context) {
+void cpu_step(Cpu *c) {
     if (c->jammed) {
         c->cycles++;
         return;
@@ -42,14 +42,7 @@ void cpu_step_dispatch(Cpu *c, Cpu6502Dispatch dispatch, void *context) {
         enter_interrupt(c, c->nmi ? 0xFFFA : 0xFFFE);  /* NMI cleared inside */
         return;
     }
-    uint16_t pc = c->pc;
-    uint8_t opcode = rd(c, c->pc++);
-    if (dispatch && dispatch(context, c, pc, opcode)) return;
-    switch (opcode) {
+    switch (rd(c, c->pc++)) {
 #include "cpu6502_switch.inc"
     }
-}
-
-void cpu_step(Cpu *c) {
-    cpu_step_dispatch(c, 0, 0);
 }

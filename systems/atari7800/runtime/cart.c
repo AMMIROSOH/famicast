@@ -30,3 +30,21 @@ void a78_cart_write(A78Cart *cart, uint16_t address, uint8_t value) {
     if (cart->type == A78_SUPERGAME && address >= 0x8000 && address < 0xc000)
         cart->bank = value & (unsigned)(cart->size / 0x4000 - 1);
 }
+
+unsigned a78_code_bank(const A78Cart *cart, uint16_t address) {
+    return cart->type == A78_SUPERGAME && address >= 0x8000 && address < 0xc000
+        ? cart->bank : 0;
+}
+
+unsigned a78_code_banks(const A78Cart *cart) {
+    return cart->type == A78_SUPERGAME ? (unsigned)(cart->size / 0x4000) : 1;
+}
+
+int a78_code_byte(const A78Cart *cart, unsigned bank, uint16_t address) {
+    if (address < 0x4000 || bank >= a78_code_banks(cart) ||
+        (cart->type == A78_LINEAR && address < 0x10000 - cart->size)) return -1;
+    A78Cart mapped = *cart;
+    mapped.bank = bank;
+    if (a78_code_bank(&mapped, address) != bank) return -1;
+    return a78_cart_read(&mapped, address);
+}

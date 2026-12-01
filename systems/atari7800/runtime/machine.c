@@ -162,12 +162,30 @@ int a78_init_with_pokey(A78Machine *m, const uint8_t *rom, size_t size, A78CartT
     return 0;
 }
 
-static void step(A78Machine *m) {
-    if (m->cpu.jammed) {
+int a78_block_ready(A78Machine *m, uint16_t pc) {
+    return pc >= 0x4000 && a78_cart_visible(m, pc) && !mapped_pokey(m, pc);
+}
+
+static unsigned step(A78Machine *m) {
+    Cpu *cpu = &m->cpu;
+    if (cpu->jammed) {
         tick(m, 4);
-    } else if (m->recomp.code || m->recomp.trace) {
-        cpu_step_dispatch(&m->cpu, atari_dispatch, &m->recomp);
-    } else cpu_step(&m->cpu);
+        return 1;
+    }
+    if ((m->recomp.program || m->recomp.trace) && !cpu->poll_prev &&
+        a78_block_ready(m, cpu->pc)) {
+        unsigned bank = a78_code_bank(&m->cart, cpu->pc);
+        if (m->recomp.trace) cpu6502_trace_mark(m->recomp.trace, bank, cpu->pc);
+        Cpu6502Block fn = m->recomp.program ? m->recomp.program->lookup(bank, cpu->pc) : NULL;
+        if (fn) {
+            unsigned count = fn(cpu);
+            m->recomp.instructions += count;
+            ++m->recomp.blocks;
+            return count;
+        }
+    }
+    cpu_step(cpu);
+    return 1;
 }
 
 int a78_diff_frame(A78Machine *m, A78Machine *reference) {
@@ -176,9 +194,9 @@ int a78_diff_frame(A78Machine *m, A78Machine *reference) {
     if (reference) reference->tia.sample_count = 0;
     while (m->frames == frame) {
         unsigned pc = m->cpu.pc;
-        step(m);
+        unsigned count = step(m);
         if (!reference) continue;
-        step(reference);
+        while (count--) step(reference);
         if (memcmp(&m->cpu, &reference->cpu, offsetof(Cpu, bus)) ||
             memcmp((const unsigned char *)&m->cpu + offsetof(Cpu, open_bus),
                    (const unsigned char *)&reference->cpu + offsetof(Cpu, open_bus),
