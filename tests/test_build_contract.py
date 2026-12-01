@@ -43,6 +43,21 @@ class BuildContract(unittest.TestCase):
         for source in ("core/frontend/sdl3_main.c", "core/frontend/menu.c", "${GEN_DIR}/menu_font.c"):
             self.assertIn(source, window)
 
+    def test_rom_paths_quoted(self):
+        """Every command of a <sys>_recompile() is VERBATIM: without it a ROM
+        path with parentheses, as in "(USA)", breaks Makefile builds (#140)."""
+        files = subprocess.run(["git", "ls-files", "systems/*/CMakeLists.txt"], capture_output=True,
+                               text=True, check=True).stdout.split()
+        found = 0
+        for path in files:
+            with open(path, encoding="utf-8") as f:
+                text = re.sub(r"#.*", "", f.read())
+            for name, body in re.findall(r"^function\((\w+_recompile)\b(.*?)^endfunction", text, re.M | re.S):
+                for command in body.split("add_custom_command(")[1:]:
+                    found += 1
+                    self.assertRegex(command, r"\bVERBATIM\b", "%s: a command of %s is not VERBATIM" % (path, name))
+        self.assertGreaterEqual(found, 16)  # a trace and a recompile in each of 8 systems
+
     def test_pattern(self):
         self.assertEqual(settings('option(CPS2_HEADLESS "x" OFF)\nset(X 1 CACHE STRING "")\n'
                                   'set(D ${d} CACHE INTERNAL "")\n'), {"CPS2_HEADLESS", "X"})

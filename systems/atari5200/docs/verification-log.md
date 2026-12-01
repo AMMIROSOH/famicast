@@ -96,3 +96,32 @@ apply.
 - [Atari800 cartridge definitions](https://github.com/atari800/atari800/blob/master/src/cartridge_info.h)
   and [mapper behavior](https://github.com/atari800/atari800/blob/master/src/cartridge.c)
   for CART type IDs, bank addresses and layout.
+
+## Review notes (#138)
+
+Independent static scenes (a display list and noise data in the cartridge)
+were compared with MAME 0.289 on the shared 335 x 232 region. Modes 2-15 at
+normal width, player DMA in both resolutions, and priorities 1, 2, 4, 8 and
+`$11` in modes 4 and E match pixel for pixel. The 39 two-chip CRCs are exactly
+those of MAME's software list.
+
+Open against MAME:
+
+- Vertical scrolling with `VSCROL` at or above the mode's height, or a region
+  ended by a blank instruction. The four-bit row counter follows Altirra;
+  MAME's picture differs, and neither was checked on hardware.
+- Playfield collisions over lit high-resolution pixels (modes 2, 3 and F):
+  MAME reports all four playfields, this machine only PF2, as the hardware is
+  documented to do. Over unlit pixels both report none.
+- Scrolled playfields at normal width sit 4 pixels from MAME's, which looks
+  like MAME's error. Scrolled narrow edges, priority 0 with overlapping
+  colors, priority `$21` (players over each other), priorities 2 and 4 in
+  modes 2 and F, and GTIA modes `$80` and `$C0` in mode F also differ and are
+  not settled. MAME does not apply GTIA modes to modes 2 and 3.
+- CPU time: MAME 0.289 charges almost no playfield DMA, so it is no reference
+  for it.
+
+Missing tests, found by breaking the code on purpose: GTIA modes staying off
+the modes that are not high-resolution, a JMP that ends a vertical scroll
+region (its address is fetched on every line), and blank rows 8-9 in modes 2
+and 3.

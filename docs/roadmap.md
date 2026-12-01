@@ -17,7 +17,7 @@ test; it is "done" only when that test passes in CI.
 | Capcom Play System II | [P1–P6](https://github.com/Viper-Bit/retrocast/issues/67) | P1–P6 done, with SDL gameplay, save states, 323 game sets showing boot progress, and 68000 recompilation. |
 | Neo Geo MVS | [P1–P10](https://github.com/Viper-Bit/retrocast/issues/68) | P1–P10 done: the window, save states, 278 of 282 game sets booting, the protected cartridges and 68000 recompilation. |
 | Neo Geo AES | [P1–P5](https://github.com/Viper-Bit/retrocast/issues/117) | P1–P5 done: the AES board and BIOS (`mode = aes`), the memory card, 254 of 270 comparable sets matching MAME's `aes` frame for frame, and recompiled and built-in programs on the AES. |
-| PC Engine / TurboGrafx-16 | [P1–P9](https://github.com/Viper-Bit/retrocast/issues/69) | P1–P3 done: the HuC6280 interpreter passes SingleStepTests huc6280 (640,000 tests, cycle by cycle); the machine (VDC, VCE, timer, interrupts, pad, the 384 KB and Street Fighter II mappings) compared with MAME at frame 1200 on all 411 HuCards of the No-Intro set: 326 pixel for pixel, 408 at least 95%, all at least 90%; the PSG matches MAME's on its own writes. Opt-in (`SYSTEMS=pce`). |
+| PC Engine / TurboGrafx-16 | [P1–P9](https://github.com/Viper-Bit/retrocast/issues/69) | P1–P4 done: the HuC6280 interpreter passes SingleStepTests huc6280 (640,000 tests, cycle by cycle); the machine (VDC, VCE, timer, interrupts, pad, the 384 KB and Street Fighter II mappings) compared with MAME at frame 1200 on all 411 HuCards of the No-Intro set: 326 pixel for pixel, 408 at least 95%, all at least 90%; the PSG matches MAME's on its own writes; the recompiler, all 411 in lockstep with the interpreter without a difference. Opt-in (`SYSTEMS=pce`). |
 | Window menu | [P1–P5](https://github.com/Viper-Bit/retrocast/issues/128) | P1–P5 done: Esc or Select+Start pauses the game; states, reset, quit and every system's settings in tabs, written to the `.ini` at once, in `retrocast` and recompiled games. |
 | Next systems | [Systems roadmap](https://github.com/Viper-Bit/retrocast/issues/76) | PC Engine next |
 
@@ -36,7 +36,7 @@ with that CPU (the list: [cpu/README.md](../cpu/README.md)).
   headless programs stay one per system: SDL-free, and the tests and CI
   run them.
 - **One recompiler** (`retrocast-recomp` in place of `nesrecomp`,
-  `gbrecomp`, `genesisrecomp`, `atari2600recomp`, `smsrecomp`, `cps1recomp`, `cps2recomp`, `neogeorecomp`): open. The existing tools
+  `gbrecomp`, `genesisrecomp`, `atari2600recomp`, `smsrecomp`, `cps1recomp`, `cps2recomp`, `neogeorecomp`, `pcerecomp`): open. The existing tools
   share names (`fnv1a`, `explore`, `emit_program`, `Region`, ...) and the
   6502's templates are unprefixed (`Op`, `OPS`, `body`): each recompiler
   needs its names made static or prefixed, then one `main` picks the

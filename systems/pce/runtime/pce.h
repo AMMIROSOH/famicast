@@ -35,7 +35,7 @@ typedef struct Pce {
     uint8_t bram_locked, bram_status;
     uint8_t *rom;             /* owned; banks of 8 KB */
     size_t rom_size;
-    const uint8_t *bank[128]; /* physical banks $00-$7F */
+    uint32_t crc;             /* of rom */
     int sf2;                  /* Street Fighter II's mapper: $1FF0-$1FF3 picks the upper 512 KB */
     int populous;             /* Populous: 32 KB of RAM on the card at banks $40-$43 */
     uint8_t cart_ram[0x8000];
@@ -50,11 +50,17 @@ typedef struct Pce {
     uint8_t pad_sel, pad_clr;
     uint8_t pad;              /* PAD_* held */
 
-    uint64_t clock;           /* master clocks since power-on */
+    uint64_t clock;           /* master clocks run since power-on */
+    int32_t budget;           /* what cpu.wait counts down from (pce.c) */
     uint64_t line_end;        /* when the current line ends */
     int line;                 /* 0-262; 0 = the start of vsync */
     int point;                /* the next point of the line to reach (video.h) */
     int frame_done;
+
+    /* recompiled code (recomp_rt.h) */
+    int recomp_on;
+    uint64_t cycles_native, cycles_interp;
+    uint8_t *misses;          /* by pce_code_index: ROM instructions interpreted; NULL = not kept */
 } Pce;
 
 /* Takes a copy of the HuCard image (.pce, with or without the 512-byte
@@ -64,6 +70,14 @@ int pce_load(Pce *m, const uint8_t *data, size_t size);
 void pce_reset(Pce *m);
 void pce_frame(Pce *m, uint8_t pad);  /* runs until the frame's last line is drawn */
 void pce_free(Pce *m);
+/* ROM code is known by its 8 KB page in the file and its address. */
+static inline size_t pce_code_index(unsigned page, uint16_t pc) { return (size_t)page << 16 | pc; }
+/* The ROM page mapped at address a, or ~0u when that is not ROM. */
+static inline unsigned pce_page_at(const Pce *m, uint16_t a) {
+    unsigned b = m->cpu.mpr[a >> 13];
+    return b >= 0x80 || (m->populous && b >= 0x40 && b < 0x44) ? ~0u : (unsigned)((m->cpu.read_map[b] - m->rom) >> 13);
+}
+
 /* Moves up to max stereo frames of sound (PSG_RATE, psg.h) to out; returns how many. */
 unsigned pce_take_audio(Pce *m, int16_t *out, unsigned max);
 
