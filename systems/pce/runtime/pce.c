@@ -3,6 +3,7 @@
  * core (from memory); the HuCard mappings as MAME's pce_cart. */
 #include "pce.h"
 
+#include "recomp_rt.h"
 #include "zip.h"  /* zip_crc32 */
 
 #include <stdlib.h>
@@ -52,7 +53,34 @@ static void tick(Pce *m, unsigned clocks) {
     update_irq(m);
 }
 
-static unsigned cycle(const Pce *m) { return m->cpu.fast ? 3 : 12; }
+/* The machine lags behind the CPU: only huc6280_clock and the I/O page run
+ * it, before anything that can change what the CPU sees. `budget` is what
+ * cpu.wait started from, so the clocks not run yet are budget - wait. */
+static void sync(Pce *m) {
+    int32_t behind = m->budget - m->cpu.wait;
+    m->budget = m->cpu.wait = 0;
+    if (behind) tick(m, (unsigned)behind);
+}
+
+/* Sets cpu.wait to the next point of the line or the timer's end. */
+static void schedule(Pce *m) {
+    uint64_t start = m->line_end - PCE_LINE_CLOCKS;
+    uint64_t at = m->point == 0 ? start + DISPLAY_AT : m->point == 1 ? start + RASTER_AT : m->line_end;
+    int32_t n = (int32_t)(at - m->clock);
+    if (m->timer_on) {
+        int32_t timer = TIMER_CLOCKS * (m->timer_count + 1) - (int32_t)m->timer_clock;
+        if (timer < n) n = timer;
+    }
+    m->budget = m->cpu.wait = n;
+}
+
+void huc6280_clock(Huc6280 *c) {
+    Pce *m = c->bus;
+    sync(m);
+    schedule(m);
+}
+
+static unsigned cycle(const Pce *m) { return (unsigned)m->cpu.step[m->cpu.fast]; }
 
 static void map_rom(Pce *m) {
     for (unsigned b = 0; b < 128; b++) {
@@ -63,8 +91,10 @@ static void map_rom(Pce *m) {
             off = b < 0x40 ? (b & 0x1F) * 0x2000u : 0x40000u + (b & 0x0F) * 0x2000u;
         else
             off = (b * 0x2000u) % m->rom_size;
-        m->bank[b] = m->rom + off % m->rom_size;
+        m->cpu.read_map[b] = m->rom + off % m->rom_size;
     }
+    if (m->populous)
+        for (unsigned b = 0; b < 4; b++) m->cpu.read_map[0x40 + b] = m->cpu.write_map[0x40 + b] = m->cart_ram + b * 0x2000;
 }
 
 static uint8_t reverse(uint8_t b) {
@@ -85,11 +115,15 @@ int pce_load(Pce *m, const uint8_t *data, size_t size) {
     if (m->rom[0x1FFF] < 0xE0 && reverse(m->rom[0x1FFF]) >= 0xE0)
         for (size_t i = 0; i < size; i++) m->rom[i] = reverse(m->rom[i]);
     m->sf2 = size > 0x100000 ? 1 : 0;
-    uint32_t crc = zip_crc32(m->rom, size);
-    m->populous = crc == 0x083C956A || crc == 0x0A9ADE99;  /* MAME's software list */
+    m->crc = zip_crc32(m->rom, size);
+    m->recomp_on = pce_recomp_program && pce_recomp_program->crc == m->crc;
+    m->populous = m->crc == 0x083C956A || m->crc == 0x0A9ADE99;  /* MAME's software list */
     static const uint8_t formatted[8] = {'H', 'U', 'B', 'M', 0x00, 0x88, 0x10, 0x80};  /* as the CD System Card formats it (MAME) */
     memcpy(m->bram, formatted, sizeof formatted);
     map_rom(m);
+    for (unsigned b = 0; b < 8; b++) m->cpu.read_map[0x80 + b] = m->cpu.write_map[0x80 + b] = m->cd_ram + b * 0x2000;
+    for (unsigned b = 0xF8; b <= 0xFB; b++) m->cpu.read_map[b] = m->cpu.write_map[b] = m->ram;
+    m->cpu.step[0] = 12, m->cpu.step[1] = 3;
     pce_reset(m);
     return 0;
 }
@@ -110,6 +144,7 @@ void pce_reset(Pce *m) {
     m->line_end = m->clock + PCE_LINE_CLOCKS;
     m->cpu.bus = m;
     m->cpu.irq = m->cpu.pending = 0;
+    schedule(m);
     huc6280_reset(&m->cpu);
 }
 
@@ -119,16 +154,9 @@ uint8_t huc6280_read(Huc6280 *c, uint32_t a) {
     Pce *m = c->bus;
     unsigned bank = a >> 13, off = a & 0x1FFF;
     uint8_t v = 0xFF;
-    if (bank >= 0x40 && bank < 0x44 && m->populous) {
-        v = m->cart_ram[(bank & 3) << 13 | off];
-    } else if (bank < 0x80) {
-        v = m->bank[bank][off];
-    } else if (bank < 0x88) {
-        v = m->cd_ram[(bank & 7) << 13 | off];
-    } else if (bank == 0xF7) {
+    sync(m);
+    if (bank == 0xF7) {
         if (off < 0x800 && !m->bram_locked) v = m->bram[off];
-    } else if (bank >= 0xF8 && bank <= 0xFB) {
-        v = m->ram[off];
     } else if (io_page(a)) {
         if (off < 0x800 && c->fast) tick(m, 3);  /* VDC and VCE: one wait cycle at high speed */
         if (off < 0x400) v = vdc_read(&m->video, off);
@@ -158,25 +186,21 @@ uint8_t huc6280_read(Huc6280 *c, uint32_t a) {
         }
     }
     tick(m, cycle(m));
+    schedule(m);
     return v;
 }
 
 void huc6280_write(Huc6280 *c, uint32_t a, uint8_t v) {
     Pce *m = c->bus;
     unsigned bank = a >> 13, off = a & 0x1FFF;
-    if (bank >= 0x40 && bank < 0x44 && m->populous) {
-        m->cart_ram[(bank & 3) << 13 | off] = v;
-    } else if (bank < 0x80) {
+    sync(m);
+    if (bank < 0x80) {
         if (m->sf2 && off >= 0x1FF0 && off <= 0x1FF3) {
             m->sf2 = (int)(off & 3) + 1;
             map_rom(m);
         }
-    } else if (bank >= 0x80 && bank < 0x88) {
-        m->cd_ram[(bank & 7) << 13 | off] = v;
     } else if (bank == 0xF7) {
         if (off < 0x800 && !m->bram_locked) m->bram[off] = v;
-    } else if (bank >= 0xF8 && bank <= 0xFB) {
-        m->ram[off] = v;
     } else if (io_page(a)) {
         if (off < 0x800 && c->fast) tick(m, 3);
         if (off >= 0x1800 && off < 0x1C00 && (off & 15) == 7) {
@@ -202,6 +226,7 @@ void huc6280_write(Huc6280 *c, uint32_t a, uint8_t v) {
                     /* The CPU samples IRQs before the mask write takes effect. */
                     tick(m, cycle(m));
                     m->irq_mask = v & 7;
+                    m->budget = m->cpu.wait = 1;  /* the next cycle runs the machine: the mask counts from then */
                     return;
                 }
                 if ((off & 3) == 3) m->timer_irq = 0;
@@ -209,17 +234,31 @@ void huc6280_write(Huc6280 *c, uint32_t a, uint8_t v) {
         }
     }
     tick(m, cycle(m));
+    schedule(m);
 }
 
-void huc6280_idle(Huc6280 *c) {
-    Pce *m = c->bus;
-    tick(m, cycle(m));
+/* One recompiled block, instruction or interrupt entry. */
+static void step(Pce *m) {
+    if (huc6280_interrupt(&m->cpu)) return;
+    uint64_t before = m->cpu.cycles;
+    uint16_t pc = m->cpu.pc;
+    unsigned page = pce_page_at(m, pc);
+    PceRecompFn f = m->recomp_on && page != ~0u ? pce_recomp_program->lookup(pc, page) : NULL;
+    if (f) {
+        f(&m->cpu);
+        m->cycles_native += m->cpu.cycles - before;
+    } else {
+        if (m->misses && page != ~0u) m->misses[pce_code_index(page, pc)] = 1;
+        huc6280_step(&m->cpu);
+        m->cycles_interp += m->cpu.cycles - before;
+    }
 }
 
 void pce_frame(Pce *m, uint8_t pad) {
     m->pad = pad;
     m->frame_done = 0;
-    while (!m->frame_done) huc6280_step(&m->cpu);
+    while (!m->frame_done) step(m);
+    if (m->budget != m->cpu.wait) huc6280_clock(&m->cpu);  /* up to date between frames */
 }
 
 unsigned pce_take_audio(Pce *m, int16_t *out, unsigned max) {

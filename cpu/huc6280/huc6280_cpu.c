@@ -6,7 +6,8 @@
 /* Two dummy reads, PC and P pushed (B clear, T as it is), I set, D and T
  * cleared, the vector. The timer's request counts only while it is still
  * up (Mesen2: "D&D: Order of the Griffon" acknowledges it just after CLI). */
-static int interrupt(Huc6280 *c) {
+int huc6280_interrupt(Huc6280 *c) {
+    if (!c->pending) return 0;
     uint16_t vector = (c->pending & HUC_TIMER) && (c->irq & HUC_TIMER) ? 0xFFFA
                     : (c->pending & HUC_IRQ1) ? 0xFFF8 : (c->pending & HUC_IRQ2) ? 0xFFF6 : 0;
     if (!vector) return 0;
@@ -32,7 +33,7 @@ void huc6280_reset(Huc6280 *c) {
 }
 
 void huc6280_step(Huc6280 *c) {
-    if (c->pending && interrupt(c)) return;
+    if (huc6280_interrupt(c)) return;
     c->t = c->p & HUC_FLAG_T;  /* T lasts one instruction */
     c->p &= ~HUC_FLAG_T;
     switch (rd(c, c->pc++)) {

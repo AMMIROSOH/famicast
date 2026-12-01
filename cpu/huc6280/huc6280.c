@@ -1,6 +1,6 @@
 /* HuC6280 instruction templates: the opcode table and the C of each
- * instruction, for the interpreter's switch (huc6280_gen) and, later,
- * recompiled blocks, so instruction semantics exist once.
+ * instruction, for the interpreter's switch (huc6280_gen) and
+ * recompiled blocks (systems/pce/recomp), so instruction semantics exist once.
  *
  * The HuC6280 is a 65C02 with more instructions (block transfers, ST0-2,
  * TAM/TMA, the T flag's memory operations, ...) and its own timing: no page
