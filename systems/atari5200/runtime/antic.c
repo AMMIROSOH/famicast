@@ -34,10 +34,11 @@ static void instruction(A52Antic *a, A52DmaRead read, void *bus, unsigned *clock
 
     int scroll = mode >= 2 && (a->instruction & 0x20);
     unsigned vertical = a->reg[5] & 15;
-    if (scroll && !a->scrolling && vertical < a->remaining) {
+    if (scroll && !a->scrolling) {
+        /* ANTIC's four-bit row counter wraps if the starting row is past the end. */
         a->row = (uint8_t)vertical;
-        a->remaining = (uint8_t)(a->remaining - vertical);
-    } else if (!scroll && a->scrolling && mode >= 2 && vertical < a->remaining) {
+        a->remaining = (uint8_t)(((a->remaining + 15 - vertical) & 15) + 1);
+    } else if (!scroll && a->scrolling) {
         a->remaining = (uint8_t)(vertical + 1);
     }
     a->scrolling = (uint8_t)scroll;
@@ -46,10 +47,12 @@ static void instruction(A52Antic *a, A52DmaRead read, void *bus, unsigned *clock
 static uint8_t glyph(const A52Antic *a, A52DmaRead read, void *bus, unsigned mode, uint8_t ch) {
     unsigned row = a->row;
     if (mode == 5 || mode == 7) row >>= 1;
-    if (mode == 3 && (ch & 0x60) == 0x60) {
-        if (row < 2) return 0;
-        row -= 2;
-    } else if (row >= 8) return 0;
+    if (mode <= 3) {
+        int descender = (ch & 0x60) == 0x60;
+        if (mode == 3 && descender && row < 2) return 0;
+        if (!descender && (row == 8 || row == 9)) return 0;
+    }
+    row &= 7;
     if (a->reg[1] & 4) row ^= 7;
     unsigned base = (unsigned)a->reg[9] << 8;
     unsigned index_mask = mode < 6 ? 127 : 63;
@@ -92,10 +95,9 @@ static void signal(A52Antic *a, uint8_t event, uint8_t *nmi) {
 }
 
 static uint8_t pixel_color(const A52Gtia *g, unsigned mode, unsigned pixel, unsigned ch,
-                           unsigned *field) {
-    unsigned special = g->reg[0x1b] >> 6;
+                           int hires, unsigned special, unsigned *field) {
     unsigned bg = g->reg[0x1a] & 0xfe;
-    if (mode == 15 && special) {
+    if (special) {
         if (special == 1) return (uint8_t)((bg & 0xf0) | pixel);
         if (special == 3) return (uint8_t)((pixel << 4) | (pixel ? bg & 15 : 0));
         if (pixel < 4) return g->reg[0x12 + pixel] & 0xfe;
@@ -103,8 +105,8 @@ static uint8_t pixel_color(const A52Gtia *g, unsigned mode, unsigned pixel, unsi
         *field = (pixel & 3) + 1;
         return g->reg[0x15 + *field] & 0xfe;
     }
-    if (mode == 2 || mode == 3 || mode == 15) {
-        *field = 3;
+    if (hires) {
+        *field = pixel ? 3 : A52_UNLIT_PF2;
         unsigned high = g->reg[0x18];
         return (uint8_t)(pixel ? ((high & 0xf0) | (g->reg[0x17] & 14)) : high & 0xfe);
     }
@@ -129,6 +131,11 @@ unsigned a52_antic_line(A52Antic *a, A52Gtia *g, unsigned line, A52DmaRead read,
     if (new_mode) instruction(a, read, bus, &clocks);
     if (a->waiting && (a->instruction & 128)) signal(a, 0x80, nmi);
     unsigned mode = dma && !a->waiting ? a->instruction & 15 : 0;
+    if (mode == 1 && !new_mode && a->remaining)
+        a->list = address(a, read, bus, &clocks);
+    int hires = mode == 2 || mode == 3 || mode == 15;
+    unsigned special = hires ? g->reg[0x1b] >> 6 : 0;
+    unsigned bit_count = special ? 4 : bits[mode];
     unsigned width = a->reg[0] & 3;
     unsigned visible = width ? 256 + (width - 1) * 64 : 0;
     unsigned shift = (a->instruction & 16) ? 2 * (a->reg[4] & 15) : 0;
@@ -136,7 +143,7 @@ unsigned a52_antic_line(A52Antic *a, A52Gtia *g, unsigned line, A52DmaRead read,
     unsigned count = mode >= 2 ? span / pixels[mode] : 0;
     uint8_t letters[48] = {0};
     if (count) {
-        if (new_mode || mode >= 8) {
+        if (new_mode) {
             for (unsigned i = 0; i < count; ++i)
                 a->data[i] = read(bus, wrapped(a->screen, i, 0xfff));
             clocks += count;
@@ -157,19 +164,18 @@ unsigned a52_antic_line(A52Antic *a, A52Gtia *g, unsigned line, A52DmaRead read,
             if (offset >= shift) {
                 offset -= shift;
                 unsigned i = offset / pixels[mode];
-                unsigned bit_count = mode == 15 && (g->reg[0x1b] & 0xc0) ? 4 : bits[mode];
                 unsigned group = (offset % pixels[mode]) * (8 / bit_count) / pixels[mode];
                 unsigned data = mode < 8 ? letters[i] : a->data[i];
                 unsigned pixel = (data >> (8 - bit_count * (group + 1))) & ((1u << bit_count) - 1);
-                color = pixel_color(g, mode, pixel, a->data[i], &field);
-                hires_on = pixel && (mode == 2 || mode == 3 || (mode == 15 && bit_count == 1));
+                color = pixel_color(g, mode, pixel, a->data[i], hires, special, &field);
+                hires_on = pixel && hires && !special;
             }
         }
         /* The left edge of a 384-pixel playfield is color clock $20. */
         a->frame[line - A52_FIRST_LINE][x] = a52_gtia_pixel(g, 32 + x / 2, field, color, hires_on);
     }
     if (dma && a->remaining && !a->waiting) {
-        ++a->row;
+        a->row = (uint8_t)((a->row + 1) & 15);
         if (--a->remaining == 0) {
             if (mode >= 2) a->screen = wrapped(a->screen, count, 0xfff);
             if (a->instruction & 128) signal(a, 0x80, nmi);

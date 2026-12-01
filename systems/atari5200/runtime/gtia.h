@@ -2,6 +2,8 @@
 #define ATARI5200_GTIA_H
 #include <stdint.h>
 
+enum { A52_UNLIT_PF2 = 5 };
+
 typedef struct {
     uint8_t reg[32];
     uint8_t collision[16];

@@ -27,8 +27,8 @@ static void tick(A52Machine *m) {
     }
 }
 
-static void wait_for_bus(A52Machine *m) {
-    while (m->dma || m->wsync) {
+static void wait_for_bus(A52Machine *m, int reading) {
+    while (m->dma || (reading && m->wsync)) {
         if (m->dma) --m->dma;
         tick(m);
     }
@@ -36,7 +36,7 @@ static void wait_for_bus(A52Machine *m) {
 
 uint8_t cpu_read(Cpu *cpu, uint16_t addr) {
     A52Machine *m = cpu->bus;
-    wait_for_bus(m);
+    wait_for_bus(m, 1);
     tick(m);
     uint8_t value;
     if ((addr & 0xf000) == 0xc000) value = a52_gtia_read(&m->gtia, addr, m->triggers);
@@ -53,6 +53,8 @@ uint8_t cpu_read(Cpu *cpu, uint16_t addr) {
 
 void cpu_write(Cpu *cpu, uint16_t addr, uint8_t value) {
     A52Machine *m = cpu->bus;
+    /* ANTIC HALT holds both bus directions. WSYNC asserts RDY for reads. */
+    wait_for_bus(m, 0);
     tick(m);
     cpu->open_bus = value;
     if (addr < 0x4000) m->ram[addr] = value;

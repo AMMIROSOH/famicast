@@ -43,7 +43,7 @@ static int object_bit(unsigned x, unsigned position, unsigned size, unsigned bit
     return x >= position ? (int)((x - position) / scale[size & 3]) : (int)bits;
 }
 
-/* field is 0 for background and 1 through 4 for PF0 through PF3. */
+/* Field 0 is background and fields 1 through 4 are PF0 through PF3. */
 uint8_t a52_gtia_pixel(A52Gtia *g, unsigned x, unsigned field, uint8_t color, int hires_on) {
     unsigned players = 0, missiles = 0;
     for (unsigned n = 0; n < 4; ++n) {
@@ -53,7 +53,8 @@ uint8_t a52_gtia_pixel(A52Gtia *g, unsigned x, unsigned field, uint8_t color, in
         if (m < 2 && (g->graphics[4] & ((2u << (2 * n)) >> m))) missiles |= 1u << n;
     }
 
-    unsigned pf = field ? 1u << (field - 1) : 0;
+    unsigned pf = field && field != A52_UNLIT_PF2 ? 1u << (field - 1) : 0;
+    if (field == A52_UNLIT_PF2) field = 3; /* Keep PF2 color and priority. */
     for (unsigned n = 0; n < 4; ++n) {
         unsigned bit = 1u << n;
         if (missiles & bit) {

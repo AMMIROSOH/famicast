@@ -41,6 +41,13 @@ explicitly, or select a 64–512 KiB Super Cart.
   from Centipede, Galaxian and Bounty Bob had pixel differences. The last two
   titles also carry partial or unsupported flags in the reference software list.
 
+After the P3 review fixes, all four cartridges booted again for 1,200 frames.
+The synthetic comparison remained 15/15, and Pac-Man remained 236/236 after
+color normalization. The other three titles each had 0/236 matching frames
+in this sample. Machine regressions exercise mode 3 descenders, replay of
+bitmap DMA data, high-resolution playfield collisions, GTIA special modes
+over text, vertical scroll wrap and blank termination, and DMA on CPU writes.
+
 The machine groups DMA and renders by scanline. Mid-scanline GTIA register
 changes, precise DMA contention, and retail frame parity remain open. POKEY
 timer interrupts and sound generation reuse the common core. Analog controller

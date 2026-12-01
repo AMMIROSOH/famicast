@@ -7,7 +7,132 @@
 static A52Machine machine;
 static uint8_t bios[2048], rom[40960], super[65536 + 16];
 
+static uint8_t video_read(void *bus, uint16_t address) {
+    return ((uint8_t *)bus)[address & 0x3fff];
+}
+
+static void video_setup(unsigned instruction) {
+    memset(&machine, 0, sizeof machine);
+    machine.video.reg[0] = 0x22;
+    machine.video.reg[9] = 4;
+    machine.video.list = 0x200;
+    machine.ram[0x200] = (uint8_t)(instruction | 0x40); /* LMS $0300. */
+    machine.ram[0x202] = 3;
+    machine.ram[0x203] = 0x41;
+    machine.ram[0x205] = 2;
+    machine.gtia.reg[0x16] = 0x24;
+    machine.gtia.reg[0x17] = 0x0e;
+    machine.gtia.reg[0x18] = 0x32;
+}
+
+static unsigned video_line(unsigned row) {
+    return a52_antic_line(&machine.video, &machine.gtia, A52_FIRST_LINE + row,
+                          video_read, machine.ram, 15, &machine.cpu.nmi);
+}
+
+static int mode3_descenders(void) {
+    video_setup(3);
+    machine.ram[0x300] = 0x60;
+    for (unsigned i = 0; i < 8; ++i) machine.ram[0x700 + i] = (uint8_t)(0x80 >> i);
+    for (unsigned row = 0; row < 10; ++row) {
+        video_line(row);
+        for (unsigned x = 0; x < 8; ++x)
+            CHECK(machine.video.frame[row][32 + x] == (row >= 2 && x == (row & 7) ? 0x3e : 0x32));
+    }
+    return 0;
+}
+
+static int bitmap_dma_replay(void) {
+    for (unsigned mode = 8; mode <= 13; ++mode) {
+        if (mode == 12) continue; /* A one-scanline instruction has no replay. */
+        video_setup(mode);
+        machine.ram[0x300] = 0x40;
+        unsigned fetch = video_line(0);
+        CHECK(fetch > 12);
+        machine.ram[0x300] = 0xff;
+        CHECK(video_line(1) == 9);
+        CHECK(!memcmp(machine.video.frame[0], machine.video.frame[1], A52_WIDTH));
+    }
+    return 0;
+}
+
+static int hires_collisions(void) {
+    const unsigned modes[] = {2, 3, 15};
+    for (unsigned i = 0; i < sizeof modes / sizeof *modes; ++i) {
+        video_setup(modes[i]);
+        a52_gtia_write(&machine.gtia, 0, 48);
+        a52_gtia_write(&machine.gtia, 4, 48);
+        a52_gtia_write(&machine.gtia, 0x0d, 0x80);
+        a52_gtia_write(&machine.gtia, 0x11, 2);
+        a52_gtia_write(&machine.gtia, 0x12, 0x6a);
+        a52_gtia_write(&machine.gtia, 0x1b, 4);
+        video_line(0);
+        CHECK(machine.video.frame[0][32] == 0x32);
+        CHECK(a52_gtia_read(&machine.gtia, 4, 15) == 0);
+        CHECK(a52_gtia_read(&machine.gtia, 0, 15) == 0);
+        machine.ram[modes[i] == 15 ? 0x300 : 0x400] = 0x40;
+        machine.video.list = 0x200;
+        video_line(0);
+        CHECK(a52_gtia_read(&machine.gtia, 4, 15) == 4);
+        CHECK(a52_gtia_read(&machine.gtia, 0, 15) == 4);
+    }
+    return 0;
+}
+
+static int special_text_modes(void) {
+    for (unsigned mode = 2; mode <= 3; ++mode) {
+        video_setup(mode);
+        machine.gtia.reg[0x1a] = 0x20;
+        machine.gtia.reg[0x1b] = 0x40;
+        machine.ram[0x400] = 0xab;
+        video_line(0);
+        for (unsigned x = 0; x < 8; ++x)
+            CHECK(machine.video.frame[0][32 + x] == (x < 4 ? 0x2a : 0x2b));
+    }
+    return 0;
+}
+
+static int vertical_scroll_edges(void) {
+    video_setup(0x2f);
+    machine.video.reg[5] = 13;
+    machine.ram[0x203] = 0x00; /* A blank instruction terminates the scroll region. */
+    machine.ram[0x204] = 0x41;
+    machine.ram[0x205] = 0;
+    machine.ram[0x206] = 2;
+    machine.ram[0x300] = 0x80;
+    for (unsigned row = 0; row < 4; ++row) {
+        video_line(row);
+        CHECK(machine.video.frame[row][32] == 0x3e);
+    }
+    for (unsigned row = 4; row < 18; ++row) {
+        video_line(row);
+        CHECK(machine.video.frame[row][32] == 0);
+        CHECK(machine.video.list == 0x204);
+    }
+    video_line(18);
+    CHECK(machine.video.list == 0x200);
+    return 0;
+}
+
+static int dma_halts_writes(void) {
+    CHECK(a52_init(&machine, rom, 8192, bios, sizeof bios) == 0);
+    machine.cycle = 20;
+    machine.dma = 3;
+    machine.wsync = 1;
+    cpu_write(&machine.cpu, 0x10, 0x42);
+    CHECK(machine.cycle == 24);
+    CHECK(machine.dma == 0 && machine.wsync == 1 && machine.ram[0x10] == 0x42);
+    return 0;
+}
+
 int main(void) {
+    int regressions = mode3_descenders();
+    regressions |= bitmap_dma_replay();
+    regressions |= hires_collisions();
+    regressions |= special_text_modes();
+    regressions |= vertical_scroll_edges();
+    regressions |= dma_halts_writes();
+    if (regressions) return 1;
     CHECK(a52_init(&machine, rom, 8192, NULL, 0) != 0);
     CHECK(a52_init(&machine, rom, 8193, bios, sizeof bios) != 0);
     /* Reset enters the BIOS, which jumps to the mirrored 8 KB cartridge. */
