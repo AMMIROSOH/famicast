@@ -80,6 +80,9 @@ detail yet.
 | Jorge Cwik, "68000 DIVU/DIVS timing" (the division cycle algorithms); flamewing's BCD flag formulas (the undocumented N and V of ABCD/SBCD/NBCD) | `cpu/m68k/m68k_ops.h` (`divu_clocks`, `divs_clocks`, `f_abcd`, `f_sbcd`) | docs | from memory, checked against SingleStepTests m68000 |
 | [SingleStepTests/65x02 `nes6502/v1`](https://github.com/SingleStepTests/65x02/tree/main/nes6502), pinned at commit `b9cfa8b2` | 10,000 tests per opcode with the bus access of every cycle; interpreter check (M2) | MIT | read |
 | [MAME POKEY](https://github.com/mamedev/mame/blob/master/src/devices/sound/pokey.cpp) | `core/audio/pokey.c` (borrow timing, channel stepping, polynomial generators and filter latch behavior) | BSD-3-Clause (Brad Oliver, Eric Smith, Juergen Buchmueller) | adapted and checked with a synthetic tone against MAME |
+| [Altirra Hardware Reference Manual](https://www.atari800xl.eu/docs/reference/altirra-hardware-reference-manual.pdf), Avery Lee | ANTIC display lists, character rows, DMA and scroll counters; GTIA priority, collisions and special modes; CPU halt and RDY timing | documentation | hardware behavior consulted for Atari 5200 |
+| [MAME 0.289 Atari driver](https://github.com/mamedev/mame/blob/mame0289/src/mame/atari/atari400.cpp) and [Atari 5200 software list](https://github.com/mamedev/mame/blob/mame0289/hash/a5200.xml) | Atari 5200 memory map, BIOS placement and CRCs of known two-chip cartridges | reference behavior and cartridge metadata | synthetic and retail comparison, see `systems/atari5200/docs/verification-log.md` |
+| [Atari800 cartridge definitions](https://github.com/atari800/atari800/blob/master/src/cartridge_info.h) and [mapper behavior](https://github.com/atari800/atari800/blob/master/src/cartridge.c) | CART type IDs, bank addresses and layout | GPL-2.0-or-later; hardware and format facts only | checked by Atari 5200 machine tests |
 
 ## Prior art
 | Source | What we took | License | Status |
